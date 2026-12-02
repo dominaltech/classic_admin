@@ -553,7 +553,7 @@
 
                 return `
                   <div class="order-product-row">
-                    <img src="${img}" alt="${name}" class="order-product-thumb" onerror="this.src='images/logo.jpg'" />
+                    <img src="${img}" alt="${name}" class="order-product-thumb" style="cursor:pointer;" title="Click to view image" onclick="openOrderImagePopup(this.src)" onerror="this.src='images/logo.jpg'" />
                     <div class="order-product-meta">
                       <div class="order-product-name" title="${name}">${name}</div>
                       <div class="order-product-tags">
@@ -814,7 +814,7 @@
                     <tr>
                       <td>
                         <div style="display: flex; align-items: center; gap: 10px;">
-                          <img src="${item.image_url || 'images/logo.jpg'}" style="width: 40px; height: 40px; border-radius: 4px; object-fit: cover; border: 1px solid #ddd;" />
+                          <img src="${item.image_url || 'images/logo.jpg'}" style="width: 40px; height: 40px; border-radius: 4px; object-fit: cover; border: 1px solid #ddd; cursor: pointer;" title="Click to view image" onclick="openOrderImagePopup(this.src)" onerror="this.src='images/logo.jpg'" />
                           <span style="font-weight: 700; color: #111;">${item.product_name || 'Item'}</span>
                         </div>
                       </td>
@@ -1019,6 +1019,27 @@
       loadOrders();
       document.addEventListener('adminSupabaseReady', loadOrders);
     });
+  </script>
+  <!-- Order Item Image Popup Modal -->
+  <div id="orderImagePopup" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:9999; align-items:center; justify-content:center; padding:20px;" onclick="if(event.target===this) closeOrderImagePopup()">
+    <div style="position:relative; max-width:90vw; max-height:90vh; background:#fff; border-radius:8px; padding:12px; box-shadow:0 10px 30px rgba(0,0,0,0.4); display:flex; flex-direction:column; align-items:center;">
+      <button type="button" onclick="closeOrderImagePopup()" style="position:absolute; top:-12px; right:-12px; width:32px; height:32px; border-radius:50%; border:none; background:#e11d48; color:#fff; font-size:18px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(0,0,0,0.3);" title="Close">&times;</button>
+      <img id="orderImagePopupImg" src="" alt="Ordered Item" style="max-width:85vw; max-height:80vh; object-fit:contain; border-radius:4px;" />
+    </div>
+  </div>
+  <script>
+    function openOrderImagePopup(src) {
+      const modal = document.getElementById('orderImagePopup');
+      const img = document.getElementById('orderImagePopupImg');
+      if (modal && img) {
+        img.src = src || 'images/logo.jpg';
+        modal.style.display = 'flex';
+      }
+    }
+    function closeOrderImagePopup() {
+      const modal = document.getElementById('orderImagePopup');
+      if (modal) modal.style.display = 'none';
+    }
   </script>
 </body>
 </html>

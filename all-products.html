@@ -467,7 +467,7 @@
     }
 
     function recalculateEditSizePrices(force = false) {
-      const basePrice = parseFloat(document.getElementById('editPrice').value);
+      const basePrice = parseFloat(document.getElementById('editProdPrice').value);
       Object.keys(editProductSizesState).forEach(label => {
         const item = editProductSizesState[label];
         if (force || !item.manualPrice) {
@@ -489,7 +489,7 @@
         grid.innerHTML = '<div style="color:#888; font-size:0.75rem; grid-column:1/-1;">Select at least one cut length above to set its price.</div>';
         return;
       }
-      const basePrice = parseFloat(document.getElementById('editPrice').value);
+      const basePrice = parseFloat(document.getElementById('editProdPrice').value);
       grid.innerHTML = '';
       activeKeys.forEach(label => {
         const item = editProductSizesState[label];
