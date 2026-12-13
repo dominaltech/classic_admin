@@ -103,6 +103,13 @@
       </div>
 
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 16px;">
+        <div class="form-group" style="margin-bottom: 0; grid-column: 1 / -1;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px; flex-wrap:wrap;">
+            <label style="margin-bottom:0;">Default Product Name <span style="font-weight:500; color:var(--text-muted); font-size:0.75rem;">(Optional — blank uses each image's filename)</span></label>
+            <button type="button" class="btn-admin" style="padding:4px 10px; font-size:0.7rem; background:#444;" onclick="applyDefaultNameToQueue(true)">Apply Name to All</button>
+          </div>
+          <input type="text" id="defaultName" class="form-control" placeholder="e.g. Royal Linen Shirt (or leave blank to use image filename)" oninput="applyDefaultNameToQueue(false)">
+        </div>
         <div class="form-group" style="margin-bottom: 0;">
           <label>Default Category *</label>
           <select id="defaultCategory" class="form-control" onchange="handleDefaultCategoryChange(this.value)">
@@ -355,6 +362,8 @@
       const files = Array.from(fileList || []).filter(f => f && f.type && f.type.startsWith('image/'));
       if (files.length === 0) return;
 
+      const defaultNameEl = document.getElementById('defaultName');
+      const defaultName = defaultNameEl ? (defaultNameEl.value || '').trim() : '';
       const defaultCat = document.getElementById('defaultCategory').value || (categoriesList[0] ? categoriesList[0].id : '');
       const defaultP = parseFloat(document.getElementById('defaultPrice').value);
       const defaultM = parseFloat(document.getElementById('defaultMrp').value);
@@ -364,11 +373,14 @@
       const defaultGallery = batchGalleryCtrl ? batchGalleryCtrl.getFiles() : [];
 
       files.forEach(file => {
+        const autoName = formatFileNameToTitle(file.name);
         const item = {
           id: 'q_' + Math.random().toString(36).substring(2, 10),
           file: file,
           previewUrl: URL.createObjectURL(file),
-          name: formatFileNameToTitle(file.name),
+          autoName: autoName,
+          name: defaultName || autoName,
+          nameManuallyEdited: false,
           category_id: defaultCat,
           price: isNaN(defaultP) ? 999 : defaultP,
           mrp: isNaN(defaultM) ? 1999 : defaultM,
@@ -395,18 +407,25 @@
 
       const coverInputId = `qCover_${item.id}`;
       card.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; padding-bottom:8px; border-bottom:1px dashed var(--border-light); flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+            <span class="js-q-index" style="background:#111; color:#fff; font-size:0.7rem; font-weight:800; padding:2px 7px; border-radius:3px;">#${queuedProducts.length}</span>
+            <strong class="js-q-title-preview" style="font-size:0.92rem; color:#111; word-break:break-word;">${escAttr(item.name)}</strong>
+          </div>
+          <span class="js-q-status" style="font-size:0.72rem; font-weight:800; color:#555;"><span class="status-dot status-pending"></span>Ready</span>
+        </div>
+
         <div class="bulk-queue-card-header">
           <div class="bulk-queue-cover-box">
             <img src="${escAttr(item.previewUrl)}" class="js-q-cover-img" alt="${escAttr(item.name)}">
             <label for="${coverInputId}" class="color-variant-upload-btn" style="font-size:0.68rem; padding:3px 7px; width:100%; justify-content:center;">Change Cover</label>
             <input type="file" id="${coverInputId}" accept="image/*" style="display:none;">
-            <span class="js-q-status" style="font-size:0.68rem; font-weight:800; color:#555;"><span class="status-dot status-pending"></span>Ready</span>
           </div>
 
           <div class="bulk-queue-fields-grid">
-            <div class="form-group" style="margin-bottom:0; grid-column: span 2;">
+            <div class="form-group" style="margin-bottom:0; grid-column: 1 / -1;">
               <label style="font-size:0.7rem;">Product Name *</label>
-              <input type="text" class="form-control js-q-name" value="${escAttr(item.name)}" style="padding:7px 10px; font-weight:700;">
+              <input type="text" class="form-control js-q-name" value="${escAttr(item.name)}" placeholder="Enter product name" style="padding:7px 10px; font-weight:700;">
             </div>
             <div class="form-group" style="margin-bottom:0;">
               <label style="font-size:0.7rem;">Category *</label>
@@ -496,7 +515,12 @@
         item.previewUrl = URL.createObjectURL(f);
         card.querySelector('.js-q-cover-img').src = item.previewUrl;
       });
-      card.querySelector('.js-q-name').addEventListener('input', (e) => { item.name = e.target.value; });
+      card.querySelector('.js-q-name').addEventListener('input', (e) => {
+        item.name = e.target.value;
+        item.nameManuallyEdited = true;
+        const preview = card.querySelector('.js-q-title-preview');
+        if (preview) preview.textContent = (item.name || '').trim() || item.autoName || 'Untitled Product';
+      });
       card.querySelector('.js-q-category').addEventListener('change', (e) => {
         item.category_id = e.target.value;
         const catObj = categoriesList.find(c => c.id === item.category_id);
@@ -518,6 +542,11 @@
       const queuedSection = document.getElementById('queuedSection');
       countEl.textContent = queuedProducts.length;
       queuedSection.style.display = queuedProducts.length > 0 ? 'block' : 'none';
+      queuedProducts.forEach((item, idx) => {
+        const card = document.getElementById(`qcard_${item.id}`);
+        const idxEl = card && card.querySelector('.js-q-index');
+        if (idxEl) idxEl.textContent = `#${idx + 1}`;
+      });
     }
 
     function handleBulkFilesSelected(input) {
@@ -601,6 +630,28 @@
       });
     }
 
+    function applyDefaultNameToQueue(force = false, skipIfBlank = false) {
+      const el = document.getElementById('defaultName');
+      const baseName = el ? (el.value || '').trim() : '';
+      if (skipIfBlank && !baseName) return;
+      queuedProducts.forEach(item => {
+        if (!force && item.nameManuallyEdited) return;
+        const nextName = baseName || item.autoName || item.name;
+        item.name = nextName;
+        if (force) item.nameManuallyEdited = false;
+        const card = document.getElementById(`qcard_${item.id}`);
+        if (card) {
+          const input = card.querySelector('.js-q-name');
+          if (input) input.value = nextName;
+          const preview = card.querySelector('.js-q-title-preview');
+          if (preview) preview.textContent = nextName;
+        }
+      });
+      if (force && queuedProducts.length > 0) {
+        window.adminToast(baseName ? `Applied "${baseName}" to all queued products.` : 'Restored original file names for queued products.');
+      }
+    }
+
     function applyDefaultDescToQueue() {
       const desc = document.getElementById('defaultDesc').value || '';
       queuedProducts.forEach(item => {
@@ -633,6 +684,7 @@
     }
 
     function applyAllDefaultsToQueue() {
+      applyDefaultNameToQueue(true, true);
       handleDefaultCategoryChange(document.getElementById('defaultCategory').value);
       applyDefaultPriceToQueue(document.getElementById('defaultPrice').value);
       applyDefaultMrpToQueue(document.getElementById('defaultMrp').value);

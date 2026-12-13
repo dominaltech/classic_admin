@@ -1,5 +1,5 @@
-// CLASSIC COLLECTION SOLAPUR ADMIN SERVICE WORKER (V8 - MULTI-COLOR & SINGLE-PIECE PRICING)
-const CACHE_NAME = 'classic-admin-v8';
+// CLASSIC COLLECTION SOLAPUR ADMIN SERVICE WORKER (V9 - BULK DEFAULT PRODUCT NAME)
+const CACHE_NAME = 'classic-admin-v9';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
