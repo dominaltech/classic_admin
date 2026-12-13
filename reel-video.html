@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reel Video Manager — Classic Collection Solapur Admin</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="images/logo.jpg" type="image/jpeg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="admin.js"></script>
+</head>
+<body>
+  <!-- HEADER -->
+  <header class="admin-header">
+    <div class="header-left">
+      <button class="menu-trigger-btn" onclick="openDrawer()" aria-label="Open menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <div class="brand-logo">
+        <img src="images/logo.png" alt="Classic Collection" style="height:36px;width:auto;object-fit:contain;">
+        <span class="admin-pill" style="background:rgba(212,175,55,0.15);color:#D4AF37;border:1px solid rgba(212,175,55,0.4);font-size:10px;font-weight:800;letter-spacing:1.5px;padding:3px 8px;border-radius:4px;text-transform:uppercase;">ADMIN</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- DESKTOP NAV TABS -->
+  <nav class="admin-nav-tabs">
+    <a href="index.html" class="admin-nav-tab">Dashboard</a>
+    <a href="orders.html" class="admin-nav-tab">Orders</a>
+    <a href="coupons.html" class="admin-nav-tab">Coupons &amp; Banners</a>
+    <a href="all-products.html" class="admin-nav-tab">All Products</a>
+    <a href="categories.html" class="admin-nav-tab">Categories</a>
+    <a href="sizes.html" class="admin-nav-tab">Sizes &amp; Stock</a>
+    <a href="add-product.html" class="admin-nav-tab">+ Add Product</a>
+    <a href="bulk-upload.html" class="admin-nav-tab bulk-highlight">Bulk Upload</a>
+    <a href="add-banner.html" class="admin-nav-tab">Hero Banners</a>
+    <a href="reel-video.html" class="admin-nav-tab active">Reel Video</a>
+    <a href="users.html" class="admin-nav-tab">Users</a>
+  </nav>
+
+  <main class="admin-container" style="display: grid; grid-template-columns: 1fr; gap: 28px;">
+    <!-- PAGE HEADER -->
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+      <div>
+        <h1 style="font-family: var(--font-heading); font-size: clamp(1.3rem, 3vw, 1.75rem); font-weight: 800; color: var(--dark-brown); margin-bottom: 4px;">
+          INSTAGRAM REEL VIDEO MANAGER
+        </h1>
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0;">
+          Paste an Instagram Reel link, choose whether &ldquo;Buy Now&rdquo; opens a Category or a specific Cloth Material Product, and publish directly to the homepage.
+        </p>
+      </div>
+      <span id="editingModeBadge" style="display: none; background: #fff3cd; color: #856404; border: 1px solid #ffeeba; padding: 6px 12px; border-radius: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.6px;">
+        EDITING REEL
+      </span>
+    </div>
+
+    <!-- CREATE / EDIT + LIVE PREVIEW GRID -->
+    <div class="reel-manager-grid">
+      <!-- FORM PANEL -->
+      <div class="reel-card-panel">
+        <form id="reelForm" autocomplete="off">
+          <input type="hidden" id="editReelId" value="">
+
+          <div class="form-group">
+            <label for="reelUrlInput">Instagram Reel / Post Link *</label>
+            <div class="reel-url-row">
+              <input
+                type="url"
+                id="reelUrlInput"
+                class="form-control"
+                required
+                placeholder="https://www.instagram.com/reel/..."
+              >
+              <button type="button" id="previewReelBtn" class="btn-admin" style="background: #FAF5EE; color: var(--dark-brown); border: 1.5px solid var(--border-medium); white-space: nowrap;">
+                PREVIEW
+              </button>
+            </div>
+            <small id="reelUrlHint" style="display: block; margin-top: 6px; color: var(--text-muted); font-size: 11.5px;">
+              Paste any Instagram link (<code>instagram.com/reel/...</code> or <code>instagram.com/p/...</code>). Tracking parameters are cleaned automatically.
+            </small>
+          </div>
+
+          <div class="reel-two-col">
+            <div class="form-group">
+              <label for="reelTitleInput">Section Heading (Optional)</label>
+              <input
+                type="text"
+                id="reelTitleInput"
+                class="form-control"
+                placeholder="CLASSIC COLLECTION"
+                value="CLASSIC COLLECTION"
+              >
+            </div>
+            <div class="form-group">
+              <label for="reelButtonInput">Button Label</label>
+              <input
+                type="text"
+                id="reelButtonInput"
+                class="form-control"
+                placeholder="BUY NOW"
+                value="BUY NOW"
+              >
+            </div>
+          </div>
+
+          <!-- TARGET TYPE CHOICE: PRODUCT OR CATEGORY -->
+          <div class="form-group" style="margin-top: 6px;">
+            <label>Where should &ldquo;Buy Now&rdquo; redirect? *</label>
+            <div class="reel-target-switch" role="tablist" aria-label="Redirect Target Type">
+              <button type="button" class="reel-target-btn active" id="targetBtnProduct" onclick="setReelTargetType('product')">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+                <span>Choose Product</span>
+              </button>
+              <button type="button" class="reel-target-btn" id="targetBtnCategory" onclick="setReelTargetType('category')">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                <span>Choose Category</span>
+              </button>
+            </div>
+
+            <!-- CATEGORY PICKER PANEL -->
+            <div id="categoryTargetPanel" style="display: none;">
+              <label for="reelCategorySelect" style="font-size: 11.5px; color: var(--text-muted); margin-bottom: 6px; display: block;">
+                Select Category Page
+              </label>
+              <select id="reelCategorySelect" class="form-control">
+                <option value="">Loading categories...</option>
+              </select>
+            </div>
+
+            <!-- PRODUCT SEARCHABLE PICKER PANEL -->
+            <div id="productTargetPanel">
+              <div style="display: flex; flex-direction: column; gap: 10px;">
+                <div>
+                  <label for="reelProductCatFilter" style="font-size: 11.5px; color: var(--text-muted); margin-bottom: 4px; display: block;">
+                    Filter by Category (Optional)
+                  </label>
+                  <select id="reelProductCatFilter" class="form-control">
+                    <option value="">All Categories</option>
+                  </select>
+                </div>
+
+                <div class="reel-product-picker" id="reelProductPickerWrap">
+                  <label for="reelProductSearchInput" style="font-size: 11.5px; color: var(--text-muted); margin-bottom: 4px; display: block;">
+                    Search &amp; Pick Cloth Material Product *
+                  </label>
+                  <div class="reel-product-search-wrap">
+                    <svg class="reel-product-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                    </svg>
+                    <input
+                      type="text"
+                      id="reelProductSearchInput"
+                      class="form-control reel-product-search-input"
+                      placeholder="Type product name to search (with image preview)..."
+                      autocomplete="off"
+                    >
+                    <button type="button" id="clearProductSearchBtn" class="reel-product-clear-btn" title="Clear search" style="display: none;">×</button>
+                  </div>
+
+                  <input type="hidden" id="selectedProductId" value="">
+
+                  <!-- DROPDOWN RESULTS WITH THUMBNAIL PREVIEWS -->
+                  <div id="reelProductDropdown" class="reel-product-dropdown" style="display: none;"></div>
+                </div>
+              </div>
+
+              <!-- SELECTED PRODUCT CONFIRMATION CARD -->
+              <div id="selectedProductCard" class="reel-selected-product-card" style="display: none;">
+                <img id="selectedProductImg" src="images/logo.jpg" alt="Selected product">
+                <div class="reel-selected-product-info">
+                  <div style="font-size: 10px; font-weight: 800; letter-spacing: 0.8px; color: #7b5e22; text-transform: uppercase;">
+                    LINKED PRODUCT VERIFIED
+                  </div>
+                  <div id="selectedProductName" style="font-weight: 800; font-size: 0.92rem; color: var(--dark-brown); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
+                  <div id="selectedProductMeta" style="font-size: 0.76rem; color: var(--text-muted);"></div>
+                </div>
+                <button type="button" class="btn-admin" style="padding: 6px 10px; font-size: 0.72rem; background: #fff; color: var(--dark-brown); border: 1px solid var(--border-medium);" onclick="clearSelectedProduct(true)">
+                  CHANGE
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top: 16px;">
+            <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 700;">
+              <input type="checkbox" id="reelActiveCheckbox" checked style="width: 18px; height: 18px;">
+              <span>Set as Active Reel on Website immediately</span>
+            </label>
+          </div>
+
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px;">
+            <button type="submit" id="saveReelBtn" class="btn-admin" style="flex: 2 1 200px; padding: 13px 18px;">
+              SAVE &amp; PUBLISH REEL
+            </button>
+            <button type="button" id="cancelEditReelBtn" class="btn-admin" style="display: none; flex: 1 1 110px; background: #666; padding: 13px 16px;" onclick="resetReelForm()">
+              CANCEL EDIT
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- LIVE PREVIEW PANEL -->
+      <div class="reel-card-panel">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 8px;">
+          <h3 style="font-family: var(--font-heading); font-size: 1.05rem; font-weight: 800; color: var(--dark-brown); margin: 0;">
+            LIVE WEBSITE PREVIEW
+          </h3>
+          <span id="previewBadge" style="font-size: 10px; font-weight: 800; padding: 4px 8px; border-radius: 4px; background: #FAF5EE; border: 1px solid #e0d3bd; color: var(--dark-brown);">
+            1-CLICK INSTAGRAM PLAY
+          </span>
+        </div>
+
+        <div class="reel-preview-frame-wrap">
+          <div id="reelPreviewPlaceholder" class="reel-preview-placeholder">
+            <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="#D4AF37" stroke-width="1.6" style="margin-bottom: 12px;">
+              <rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>
+            </svg>
+            <div style="font-weight: 800; font-size: 0.92rem; color: #FAF5EE; margin-bottom: 6px;">Paste an Instagram Reel Link</div>
+            <div style="font-size: 0.78rem; line-height: 1.45;">
+              Your Instagram Reel will appear here with Instagram&rsquo;s built-in 1-click play icon, and the Buy Now button directly below.
+            </div>
+          </div>
+          <iframe
+            id="reelPreviewIframe"
+            class="reel-preview-iframe"
+            style="display: none;"
+            allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+            allowfullscreen
+            scrolling="no"
+          ></iframe>
+          <div class="reel-preview-buy-bar">
+            <div id="previewButtonDisplay" class="reel-preview-buy-btn">
+              <span>BUY NOW</span>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </div>
+            <div id="previewTargetHint" style="font-size: 11px; color: var(--text-muted); margin-top: 6px; font-weight: 600;">
+              Select a Product or Category on the left
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SAVED REELS LIST -->
+    <div>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
+        <h3 style="font-family: var(--font-heading); font-size: 1.2rem; font-weight: 800; color: var(--dark-brown); margin: 0;">
+          SAVED REEL VIDEOS
+        </h3>
+        <span style="font-size: 0.78rem; color: var(--text-muted);">Only 1 active reel is shown on the website homepage below the slider.</span>
+      </div>
+      <div class="admin-table-wrapper">
+        <table class="admin-table reel-table-responsive">
+          <thead>
+            <tr>
+              <th>Instagram Reel</th>
+              <th>Redirect Target</th>
+              <th>Button</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="reelsTableBody">
+            <tr><td colspan="5" style="text-align: center; color: #999; padding: 28px;">Loading saved reels...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- FIXED MOBILE BOTTOM TASKBAR -->
+  <nav class="admin-mobile-taskbar">
+    <a href="index.html" class="admin-taskbar-tab">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span>Dashboard</span>
+    </a>
+    <a href="orders.html" class="admin-taskbar-tab">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <span>Orders</span>
+    </a>
+    <a href="all-products.html" class="admin-taskbar-tab">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      <span>Products</span>
+    </a>
+    <a href="categories.html" class="admin-taskbar-tab">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      <span>Categories</span>
+    </a>
+    <a href="sizes.html" class="admin-taskbar-tab">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+      <span>Sizes</span>
+    </a>
+    <button class="admin-taskbar-tab" onclick="openDrawer()">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>Menu</span>
+    </button>
+  </nav>
+
+  <!-- SECTION-WISE ADMIN NAVIGATION DRAWER -->
+  <div class="drawer-overlay" id="adminDrawer" onclick="closeDrawer(event)">
+    <div class="drawer-left" onclick="event.stopPropagation()">
+      <div class="drawer-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <img src="images/logo.jpg" alt="Logo" style="height: 28px; width: auto; border-radius: 4px;" />
+          <span class="drawer-title">ADMIN MENU</span>
+        </div>
+        <button class="drawer-close-btn" onclick="closeDrawer()">×</button>
+      </div>
+
+      <div class="drawer-scroll-body">
+        <!-- SECTION 1: OVERVIEW & SALES -->
+        <div class="drawer-menu-section">
+          <div class="drawer-section-heading">OVERVIEW &amp; SALES</div>
+          <a href="index.html" class="drawer-nav-item">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            <span>Analytics Dashboard</span>
+          </a>
+          <a href="orders.html" class="drawer-nav-item">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>Customer Orders &amp; Slip</span>
+          </a>
+        </div>
+
+        <!-- SECTION 2: MARKETING & PROMOTIONS -->
+        <div class="drawer-menu-section">
+          <div class="drawer-section-heading">MARKETING &amp; PROMOTIONS</div>
+          <a href="coupons.html" class="drawer-nav-item highlight-item">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+            <span>Discount Coupons</span>
+          </a>
+          <a href="coupons.html" class="drawer-nav-item">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>Homepage Event Banners</span>
+          </a>
+          <a href="add-banner.html" class="drawer-nav-item">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span>Hero Slider Banners</span>
+          </a>
+          <a href="reel-video.html" class="drawer-nav-item active">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+            <span>Reel Video</span>
+          </a>
+        </div>
+
+        <!-- SECTION 3: CATALOG & INVENTORY -->
+        <div class="drawer-menu-section">
+          <div class="drawer-section-heading">CATALOG &amp; INVENTORY</div>
+          <a href="all-products.html" class="drawer-nav-item">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            <span>All Products Catalog</span>
+          </a>
+          <a href="add-product.html" class="drawer-nav-item">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+            <span>+ Add New Product</span>
+          </a>
+          <a href="bulk-upload.html" class="drawer-nav-item">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>Bulk Product Upload</span>
+          </a>
+          <a href="categories.html" class="drawer-nav-item">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            <span>Manage Categories</span>
+          </a>
+          <a href="sizes.html" class="drawer-nav-item">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+            <span>Sizes &amp; Stock Matrix</span>
+          </a>
+        </div>
+
+        <!-- SECTION 4: USERS & NOTIFICATIONS -->
+        <div class="drawer-menu-section">
+          <div class="drawer-section-heading">USERS &amp; SYSTEM</div>
+          <a href="users.html" class="drawer-nav-item">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>Registered Customers</span>
+          </a>
+          <button class="drawer-nav-item btn-push-drawer" onclick="requestAdminNotificationPermission()">
+            <svg viewBox="0 0 24 24" class="drawer-icon"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span>Enable Push Notifications</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allCategories = [];
+    let allProducts = [];
+    let allReels = [];
+    let currentTargetType = 'product';
+    let dataLoaded = false;
+
+    function escHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getProductThumb(prod) {
+      if (!prod) return 'images/logo.jpg';
+      if (Array.isArray(prod.product_colors) && prod.product_colors.length > 0) {
+        const def = prod.product_colors.find(c => c.is_default && c.image_url) || prod.product_colors.find(c => c.image_url);
+        if (def && def.image_url) return def.image_url;
+      }
+      return prod.main_image || 'images/logo.jpg';
+    }
+
+    function getCategoryNameById(catId) {
+      const cat = allCategories.find(c => c.id === catId);
+      return cat ? cat.name : 'Collection';
+    }
+
+    function setReelTargetType(type) {
+      currentTargetType = type === 'category' ? 'category' : 'product';
+      document.getElementById('targetBtnProduct').classList.toggle('active', currentTargetType === 'product');
+      document.getElementById('targetBtnCategory').classList.toggle('active', currentTargetType === 'category');
+      document.getElementById('productTargetPanel').style.display = currentTargetType === 'product' ? 'block' : 'none';
+      document.getElementById('categoryTargetPanel').style.display = currentTargetType === 'category' ? 'block' : 'none';
+      updateLivePreviewMeta();
+    }
+
+    function updateInstagramPreview() {
+      const urlVal = document.getElementById('reelUrlInput').value;
+      const parsed = window.parseInstagramReelUrl ? window.parseInstagramReelUrl(urlVal) : null;
+      const iframe = document.getElementById('reelPreviewIframe');
+      const placeholder = document.getElementById('reelPreviewPlaceholder');
+      const hint = document.getElementById('reelUrlHint');
+
+      if (parsed) {
+        if (iframe.getAttribute('src') !== parsed.embedUrl) {
+          iframe.src = parsed.embedUrl;
+        }
+        iframe.style.display = 'block';
+        placeholder.style.display = 'none';
+        hint.innerHTML = `<span style="color:#1b5e20;font-weight:700;">Valid Instagram ${parsed.type.toUpperCase()} detected (${escHtml(parsed.shortcode)})</span>`;
+      } else {
+        iframe.removeAttribute('src');
+        iframe.style.display = 'none';
+        placeholder.style.display = 'flex';
+        if (urlVal.trim().length > 0) {
+          hint.innerHTML = `<span style="color:#b71c1c;font-weight:700;">Enter a valid Instagram Reel or Post URL (e.g. https://www.instagram.com/reel/...)</span>`;
+        } else {
+          hint.innerHTML = `Paste any Instagram link (<code>instagram.com/reel/...</code> or <code>instagram.com/p/...</code>). Tracking parameters are cleaned automatically.`;
+        }
+      }
+    }
+
+    function updateLivePreviewMeta() {
+      const btnText = (document.getElementById('reelButtonInput').value || '').trim() || 'BUY NOW';
+      const btnDisplay = document.getElementById('previewButtonDisplay');
+      btnDisplay.querySelector('span').textContent = btnText.toUpperCase();
+
+      const targetHint = document.getElementById('previewTargetHint');
+      if (currentTargetType === 'category') {
+        const catId = document.getElementById('reelCategorySelect').value;
+        targetHint.textContent = catId ? `Redirects to Category: ${getCategoryNameById(catId)}` : 'Select a Category on the left';
+      } else {
+        const prodId = document.getElementById('selectedProductId').value;
+        const prod = allProducts.find(p => p.id === prodId);
+        targetHint.textContent = prod ? `Redirects to Product: ${prod.name}` : 'Search & select a Product on the left';
+      }
+    }
+
+    function renderProductDropdown(filterText = '') {
+      const dropdown = document.getElementById('reelProductDropdown');
+      const catFilter = document.getElementById('reelProductCatFilter').value;
+      const query = filterText.trim().toLowerCase();
+
+      let list = allProducts;
+      if (catFilter) {
+        list = list.filter(p => p.category_id === catFilter);
+      }
+      if (query) {
+        list = list.filter(p => {
+          const nameMatch = (p.name || '').toLowerCase().includes(query);
+          const catMatch = getCategoryNameById(p.category_id).toLowerCase().includes(query);
+          return nameMatch || catMatch;
+        });
+      }
+
+      const selectedId = document.getElementById('selectedProductId').value;
+      const limited = list.slice(0, 40);
+
+      if (limited.length === 0) {
+        dropdown.innerHTML = `<div style="padding:16px;text-align:center;color:var(--text-muted);font-size:0.84rem;">No matching products found.</div>`;
+      } else {
+        dropdown.innerHTML = limited.map(p => {
+          const thumb = getProductThumb(p);
+          const catName = getCategoryNameById(p.category_id);
+          const priceStr = p.price !== undefined && p.price !== null ? `₹${p.price}` : '';
+          const statusTag = p.status && p.status !== 'published' ? `<span style="color:#b71c1c;font-weight:700;">(${escHtml(p.status)})</span>` : '';
+          return `
+            <button type="button" class="reel-product-option ${p.id === selectedId ? 'selected' : ''}" onclick="selectReelProduct('${escHtml(p.id)}')">
+              <img src="${escHtml(thumb)}" alt="${escHtml(p.name)}" class="reel-product-thumb" loading="lazy">
+              <div class="reel-product-meta">
+                <div class="reel-product-name">${escHtml(p.name)}</div>
+                <div class="reel-product-sub">
+                  <span>${escHtml(catName)}</span>
+                  ${priceStr ? `<strong>${escHtml(priceStr)}</strong>` : ''}
+                  ${statusTag}
+                </div>
+              </div>
+            </button>
+          `;
+        }).join('');
+      }
+      dropdown.style.display = 'block';
+    }
+
+    function selectReelProduct(productId) {
+      const prod = allProducts.find(p => p.id === productId);
+      if (!prod) return;
+
+      document.getElementById('selectedProductId').value = prod.id;
+      document.getElementById('reelProductSearchInput').value = prod.name || '';
+      document.getElementById('clearProductSearchBtn').style.display = 'block';
+      document.getElementById('reelProductDropdown').style.display = 'none';
+
+      const thumb = getProductThumb(prod);
+      const catName = getCategoryNameById(prod.category_id);
+      document.getElementById('selectedProductImg').src = thumb;
+      document.getElementById('selectedProductName').textContent = prod.name || 'Unnamed Product';
+      document.getElementById('selectedProductMeta').textContent = `${catName} • ₹${prod.price || 0}`;
+      document.getElementById('selectedProductCard').style.display = 'flex';
+
+      updateLivePreviewMeta();
+    }
+
+    function clearSelectedProduct(focusInput = false) {
+      document.getElementById('selectedProductId').value = '';
+      document.getElementById('reelProductSearchInput').value = '';
+      document.getElementById('clearProductSearchBtn').style.display = 'none';
+      document.getElementById('selectedProductCard').style.display = 'none';
+      updateLivePreviewMeta();
+      if (focusInput) {
+        const input = document.getElementById('reelProductSearchInput');
+        input.focus();
+        renderProductDropdown('');
+      }
+    }
+
+    function populateCategoryDropdowns() {
+      const catSelect = document.getElementById('reelCategorySelect');
+      const prodFilter = document.getElementById('reelProductCatFilter');
+      const prevCat = catSelect.value;
+      const prevFilter = prodFilter.value;
+
+      const activeCats = allCategories.filter(c => c.is_active !== false);
+      if (activeCats.length === 0) {
+        catSelect.innerHTML = '<option value="">No categories found</option>';
+      } else {
+        catSelect.innerHTML = '<option value="">-- Choose a Category --</option>' +
+          activeCats.map(c => `<option value="${escHtml(c.id)}">${escHtml(c.name)}</option>`).join('');
+      }
+      prodFilter.innerHTML = '<option value="">All Categories</option>' +
+        activeCats.map(c => `<option value="${escHtml(c.id)}">${escHtml(c.name)}</option>`).join('');
+
+      if (prevCat) catSelect.value = prevCat;
+      if (prevFilter) prodFilter.value = prevFilter;
+    }
+
+    function renderReelsTable() {
+      const tbody = document.getElementById('reelsTableBody');
+      if (!allReels || allReels.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#999;padding:28px;">No reel videos saved yet. Paste an Instagram Reel link above to publish your first video.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = allReels.map(r => {
+        let targetHtml = '';
+        if (r.target_type === 'category') {
+          const catName = (r.categories && r.categories.name) || getCategoryNameById(r.category_id);
+          targetHtml = `<span class="status-badge badge-placed">CATEGORY</span> <strong style="margin-left:6px;">${escHtml(catName)}</strong>`;
+        } else {
+          const linkedProd = r.products || allProducts.find(p => p.id === r.product_id);
+          const thumb = linkedProd ? getProductThumb(linkedProd) : 'images/logo.jpg';
+          const pName = linkedProd ? linkedProd.name : 'Product not found';
+          targetHtml = `
+            <div class="reel-target-cell">
+              <img src="${escHtml(thumb)}" alt="${escHtml(pName)}">
+              <div>
+                <div style="font-size:10px;font-weight:800;color:#7b5e22;">PRODUCT</div>
+                <div style="font-weight:800;color:var(--dark-brown);font-size:0.86rem;">${escHtml(pName)}</div>
+              </div>
+            </div>
+          `;
+        }
+
+        const statusBadge = r.is_active
+          ? `<span class="status-badge badge-delivered">ACTIVE ON SITE</span>`
+          : `<span class="status-badge" style="background:#eee;color:#555;">INACTIVE</span>`;
+
+        return `
+          <tr>
+            <td data-label="Instagram Reel">
+              <div style="font-weight:800;color:var(--dark-brown);margin-bottom:2px;">${escHtml(r.title || 'CLASSIC COLLECTION')}</div>
+              <a href="${escHtml(r.instagram_url)}" target="_blank" rel="noopener" style="font-size:0.78rem;color:#0d47a1;word-break:break-all;">
+                ${escHtml(r.shortcode ? 'instagram.com/reel/' + r.shortcode : r.instagram_url)}
+              </a>
+            </td>
+            <td data-label="Redirect Target">${targetHtml}</td>
+            <td data-label="Button"><span class="status-badge" style="background:#FAF5EE;color:var(--dark-brown);border:1px solid #d7c3a2;">${escHtml(r.button_text || 'BUY NOW')}</span></td>
+            <td data-label="Status">${statusBadge}</td>
+            <td data-label="Actions" class="reel-actions-cell" style="white-space:nowrap;">
+              ${!r.is_active ? `<button type="button" onclick="activateReel('${escHtml(r.id)}')" class="btn-admin btn-admin-success" style="padding:6px 11px;font-size:0.73rem;">SET ACTIVE</button>` : ''}
+              <button type="button" onclick="editReel('${escHtml(r.id)}')" class="btn-admin" style="padding:6px 12px;font-size:0.73rem;">EDIT</button>
+              <button type="button" onclick="deleteReel('${escHtml(r.id)}')" class="btn-admin btn-admin-danger" style="padding:6px 11px;font-size:0.73rem;">DELETE</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function editReel(reelId) {
+      const r = allReels.find(item => item.id === reelId);
+      if (!r) return;
+
+      document.getElementById('editReelId').value = r.id;
+      document.getElementById('reelUrlInput').value = r.instagram_url || '';
+      document.getElementById('reelTitleInput').value = r.title || 'CLASSIC COLLECTION';
+      document.getElementById('reelButtonInput').value = r.button_text || 'BUY NOW';
+      document.getElementById('reelActiveCheckbox').checked = r.is_active !== false;
+
+      if (r.target_type === 'category') {
+        setReelTargetType('category');
+        document.getElementById('reelCategorySelect').value = r.category_id || '';
+        clearSelectedProduct(false);
+      } else {
+        setReelTargetType('product');
+        if (r.product_id) {
+          selectReelProduct(r.product_id);
+        } else {
+          clearSelectedProduct(false);
+        }
+      }
+
+      document.getElementById('editingModeBadge').style.display = 'inline-block';
+      document.getElementById('cancelEditReelBtn').style.display = 'inline-flex';
+      document.getElementById('saveReelBtn').textContent = 'UPDATE REEL';
+
+      updateInstagramPreview();
+      updateLivePreviewMeta();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function resetReelForm() {
+      document.getElementById('editReelId').value = '';
+      document.getElementById('reelForm').reset();
+      document.getElementById('reelTitleInput').value = 'CLASSIC COLLECTION';
+      document.getElementById('reelButtonInput').value = 'BUY NOW';
+      document.getElementById('reelActiveCheckbox').checked = true;
+      document.getElementById('editingModeBadge').style.display = 'none';
+      document.getElementById('cancelEditReelBtn').style.display = 'none';
+      document.getElementById('saveReelBtn').textContent = 'SAVE & PUBLISH REEL';
+      clearSelectedProduct(false);
+      setReelTargetType('product');
+      updateInstagramPreview();
+      updateLivePreviewMeta();
+    }
+
+    async function activateReel(reelId) {
+      const { error } = await window.setActiveAdminReel(reelId);
+      if (error) {
+        window.adminToast('Error activating reel: ' + (error.message || error), true);
+        return;
+      }
+      window.adminToast('Active reel updated on website!');
+      await loadReelsOnly();
+    }
+
+    async function deleteReel(reelId) {
+      if (!confirm('Are you sure you want to delete this reel video?')) return;
+      const { error } = await window.deleteAdminReel(reelId);
+      if (error) {
+        window.adminToast('Error deleting reel: ' + (error.message || error), true);
+        return;
+      }
+      if (document.getElementById('editReelId').value === reelId) {
+        resetReelForm();
+      }
+      window.adminToast('Reel video deleted.');
+      await loadReelsOnly();
+    }
+
+    async function loadReelsOnly() {
+      const res = await window.fetchAdminReels();
+      if (res.error) {
+        document.getElementById('reelsTableBody').innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--accent-red);padding:24px;">Error loading reels: ${escHtml(res.error.message || 'Run SQL migration 18_reel_videos.sql first.')}</td></tr>`;
+        return;
+      }
+      allReels = res.data || [];
+      renderReelsTable();
+    }
+
+    async function initReelManagerData() {
+      if (!window.urSbClient && !window.adminSupabase) return;
+      if (dataLoaded) return;
+      dataLoaded = true;
+
+      const [catRes, prodRes] = await Promise.all([
+        window.fetchAdminCategories(),
+        window.fetchAdminProducts()
+      ]);
+
+      allCategories = catRes.data || [];
+      allProducts = prodRes.data || [];
+      populateCategoryDropdowns();
+      await loadReelsOnly();
+      updateLivePreviewMeta();
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      const urlInput = document.getElementById('reelUrlInput');
+      const searchInput = document.getElementById('reelProductSearchInput');
+      const dropdown = document.getElementById('reelProductDropdown');
+      const clearBtn = document.getElementById('clearProductSearchBtn');
+      const pickerWrap = document.getElementById('reelProductPickerWrap');
+
+      let urlDebounce = null;
+      urlInput.addEventListener('input', function() {
+        clearTimeout(urlDebounce);
+        urlDebounce = setTimeout(updateInstagramPreview, 350);
+      });
+      urlInput.addEventListener('paste', function() {
+        setTimeout(updateInstagramPreview, 50);
+      });
+      document.getElementById('previewReelBtn').addEventListener('click', updateInstagramPreview);
+      document.getElementById('reelButtonInput').addEventListener('input', updateLivePreviewMeta);
+      document.getElementById('reelCategorySelect').addEventListener('change', updateLivePreviewMeta);
+
+      document.getElementById('reelProductCatFilter').addEventListener('change', function() {
+        renderProductDropdown(searchInput.value);
+      });
+
+      searchInput.addEventListener('focus', function() {
+        renderProductDropdown(searchInput.value);
+      });
+
+      searchInput.addEventListener('input', function() {
+        clearBtn.style.display = searchInput.value ? 'block' : 'none';
+        renderProductDropdown(searchInput.value);
+      });
+
+      clearBtn.addEventListener('click', function() {
+        clearSelectedProduct(true);
+      });
+
+      document.addEventListener('click', function(e) {
+        if (pickerWrap && !pickerWrap.contains(e.target)) {
+          dropdown.style.display = 'none';
+        }
+      });
+
+      document.getElementById('reelForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const parsed = window.parseInstagramReelUrl(urlInput.value);
+        if (!parsed) {
+          window.adminToast('Please enter a valid Instagram Reel or Post URL.', true);
+          urlInput.focus();
+          return;
+        }
+
+        const categoryId = document.getElementById('reelCategorySelect').value;
+        const productId = document.getElementById('selectedProductId').value;
+
+        if (currentTargetType === 'category' && !categoryId) {
+          window.adminToast('Please select a target Category.', true);
+          return;
+        }
+        if (currentTargetType === 'product' && !productId) {
+          window.adminToast('Please search and select a Product so Buy Now opens the right cloth material.', true);
+          searchInput.focus();
+          renderProductDropdown(searchInput.value);
+          return;
+        }
+
+        const saveBtn = document.getElementById('saveReelBtn');
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'SAVING...';
+
+        try {
+          const { error } = await window.saveAdminReel({
+            id: document.getElementById('editReelId').value || undefined,
+            instagram_url: parsed.canonicalUrl,
+            embed_url: parsed.embedUrl,
+            shortcode: parsed.shortcode,
+            title: document.getElementById('reelTitleInput').value.trim() || 'CLASSIC COLLECTION',
+            button_text: document.getElementById('reelButtonInput').value.trim() || 'BUY NOW',
+            target_type: currentTargetType,
+            category_id: currentTargetType === 'category' ? categoryId : null,
+            product_id: currentTargetType === 'product' ? productId : null,
+            is_active: document.getElementById('reelActiveCheckbox').checked
+          });
+
+          if (error) {
+            window.adminToast('Error saving reel: ' + (error.message || error), true);
+          } else {
+            window.adminToast('Reel video saved & published!');
+            resetReelForm();
+            await loadReelsOnly();
+          }
+        } catch (err) {
+          window.adminToast('Error: ' + err.message, true);
+        } finally {
+          saveBtn.disabled = false;
+          if (!document.getElementById('editReelId').value) {
+            saveBtn.textContent = 'SAVE & PUBLISH REEL';
+          }
+        }
+      });
+
+      initReelManagerData();
+      document.addEventListener('adminSupabaseReady', initReelManagerData);
+    });
+  </script>
+</body>
+</html>
+

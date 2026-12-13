@@ -186,6 +186,25 @@ CREATE TABLE IF NOT EXISTS public.store_settings (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- 2.13 REEL VIDEOS (INSTAGRAM REEL SHOWCASE)
+CREATE TABLE IF NOT EXISTS public.reel_videos (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    instagram_url TEXT NOT NULL,
+    embed_url TEXT NOT NULL,
+    shortcode TEXT,
+    title TEXT DEFAULT 'CLASSIC COLLECTION',
+    button_text TEXT DEFAULT 'BUY NOW',
+    target_type TEXT NOT NULL DEFAULT 'product' CHECK (target_type IN ('category', 'product')),
+    category_id UUID REFERENCES public.categories(id) ON DELETE SET NULL,
+    product_id UUID REFERENCES public.products(id) ON DELETE SET NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_reel_videos_active_updated
+    ON public.reel_videos(is_active, updated_at DESC);
+
 -- Re-grant on newly created tables
 GRANT ALL ON ALL TABLES IN SCHEMA public TO postgres, anon, authenticated, service_role;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO postgres, anon, authenticated, service_role;
@@ -221,6 +240,7 @@ ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admin_push_subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.store_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.reel_videos ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Public Full Profiles" ON public.profiles FOR ALL TO public USING (true) WITH CHECK (true);
 CREATE POLICY "Public Full Categories" ON public.categories FOR ALL TO public USING (true) WITH CHECK (true);
@@ -234,6 +254,7 @@ CREATE POLICY "Public Full Order Items" ON public.order_items FOR ALL TO public 
 CREATE POLICY "Public Full Payments" ON public.payments FOR ALL TO public USING (true) WITH CHECK (true);
 CREATE POLICY "Public Full Push Subscriptions" ON public.admin_push_subscriptions FOR ALL TO public USING (true) WITH CHECK (true);
 CREATE POLICY "Public Full Store Settings" ON public.store_settings FOR ALL TO public USING (true) WITH CHECK (true);
+CREATE POLICY "Public Full Reel Videos" ON public.reel_videos FOR ALL TO public USING (true) WITH CHECK (true);
 
 -- ==============================================================================
 -- 5. STORAGE BUCKETS SETUP (product-images & banner-images)

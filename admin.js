@@ -1758,6 +1758,130 @@
     }
   };
 
+  // 8.6 INSTAGRAM REEL VIDEO MANAGEMENT ROUTINES
+  window.parseInstagramReelUrl = function(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return null;
+    let trimmed = rawUrl.trim();
+    if (!trimmed) return null;
+    if (!/^https?:\/\//i.test(trimmed)) {
+      trimmed = 'https://' + trimmed;
+    }
+    try {
+      const parsed = new URL(trimmed);
+      const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+      if (host !== 'instagram.com' && !host.endsWith('.instagram.com')) {
+        return null;
+      }
+      // Match /reel/CODE, /reels/CODE, /p/CODE, /tv/CODE (with optional username prefix)
+      const match = parsed.pathname.match(/(?:^|\/)(reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i);
+      if (!match) return null;
+      const rawType = match[1].toLowerCase();
+      const type = rawType === 'reels' ? 'reel' : rawType;
+      const shortcode = match[2];
+      const canonicalUrl = `https://www.instagram.com/${type}/${shortcode}/`;
+      const embedUrl = `https://www.instagram.com/${type}/${shortcode}/embed/`;
+      return {
+        type,
+        shortcode,
+        canonicalUrl,
+        embedUrl
+      };
+    } catch (e) {
+      return null;
+    }
+  };
+
+  window.fetchAdminReels = async function() {
+    const client = window.urSbClient || window.adminSupabase || createAdminSupabaseClient();
+    if (!client) return { data: [], error: { message: 'Supabase client unavailable' } };
+    try {
+      let { data, error } = await client
+        .from('reel_videos')
+        .select('*, categories(id, name, slug), products(id, name, main_image, price, category_id, categories(name))')
+        .order('is_active', { ascending: false })
+        .order('updated_at', { ascending: false });
+
+      if (error) {
+        const fallback = await client
+          .from('reel_videos')
+          .select('*')
+          .order('created_at', { ascending: false });
+        data = fallback.data;
+        error = fallback.error;
+      }
+      return { data: data || [], error };
+    } catch (err) {
+      console.error('fetchAdminReels error:', err);
+      return { data: [], error: err };
+    }
+  };
+
+  window.saveAdminReel = async function(reelData) {
+    const client = window.urSbClient || window.adminSupabase || createAdminSupabaseClient();
+    if (!client) return { error: { message: 'Supabase client unavailable' } };
+    try {
+      const nowIso = new Date().toISOString();
+      const setActive = reelData.is_active !== false;
+
+      if (setActive) {
+        let deactivateQuery = client
+          .from('reel_videos')
+          .update({ is_active: false, updated_at: nowIso })
+          .eq('is_active', true);
+        if (reelData.id) {
+          deactivateQuery = deactivateQuery.neq('id', reelData.id);
+        }
+        await deactivateQuery;
+      }
+
+      const payload = {
+        instagram_url: reelData.instagram_url,
+        embed_url: reelData.embed_url,
+        shortcode: reelData.shortcode || null,
+        title: reelData.title || 'CLASSIC COLLECTION',
+        button_text: reelData.button_text || 'BUY NOW',
+        target_type: reelData.target_type === 'category' ? 'category' : 'product',
+        category_id: reelData.target_type === 'category' ? (reelData.category_id || null) : null,
+        product_id: reelData.target_type === 'product' ? (reelData.product_id || null) : null,
+        is_active: setActive,
+        updated_at: nowIso
+      };
+
+      if (reelData.id) {
+        return await client.from('reel_videos').update(payload).eq('id', reelData.id).select().single();
+      } else {
+        return await client.from('reel_videos').insert([payload]).select().single();
+      }
+    } catch (err) {
+      console.error('saveAdminReel error:', err);
+      return { error: err };
+    }
+  };
+
+  window.setActiveAdminReel = async function(reelId) {
+    const client = window.urSbClient || window.adminSupabase || createAdminSupabaseClient();
+    if (!client) return { error: { message: 'Supabase client unavailable' } };
+    try {
+      const nowIso = new Date().toISOString();
+      await client.from('reel_videos').update({ is_active: false, updated_at: nowIso }).neq('id', reelId);
+      return await client.from('reel_videos').update({ is_active: true, updated_at: nowIso }).eq('id', reelId).select().single();
+    } catch (err) {
+      console.error('setActiveAdminReel error:', err);
+      return { error: err };
+    }
+  };
+
+  window.deleteAdminReel = async function(reelId) {
+    const client = window.urSbClient || window.adminSupabase || createAdminSupabaseClient();
+    if (!client) return { error: { message: 'Supabase client unavailable' } };
+    try {
+      return await client.from('reel_videos').delete().eq('id', reelId);
+    } catch (err) {
+      console.error('deleteAdminReel error:', err);
+      return { error: err };
+    }
+  };
+
   // 9. FABRIC CUT LENGTHS (METERS) PRESETS MANAGEMENT HELPERS
   window.fetchAdminSizePresets = async function() {
     const client = window.urSbClient || window.adminSupabase || createAdminSupabaseClient();

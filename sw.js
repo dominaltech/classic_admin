@@ -1,5 +1,5 @@
-// CLASSIC COLLECTION SOLAPUR ADMIN SERVICE WORKER (V9 - BULK DEFAULT PRODUCT NAME)
-const CACHE_NAME = 'classic-admin-v9';
+// CLASSIC COLLECTION SOLAPUR ADMIN SERVICE WORKER (V10 - REEL VIDEO MANAGER)
+const CACHE_NAME = 'classic-admin-v10';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
