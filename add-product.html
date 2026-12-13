@@ -81,57 +81,41 @@
         </div>
 
         <!-- ===================================================================
-             FABRIC CUT LENGTHS (METERS) & STOCK AVAILABILITY SELECTOR
+             FABRIC CUT LENGTHS (METERS) / SINGLE PIECE PRICING & STOCK SELECTOR
              =================================================================== -->
         <div class="form-group" style="background: #fafbfc; border: 1px solid var(--border-light); padding: 18px; border-radius: var(--radius-sm); margin-bottom: 24px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-            <label style="margin-bottom:0;">Available Cut Lengths (Meters) &amp; Stock Status *</label>
-            <div style="font-size:0.72rem; color:var(--text-muted);">
-              Click box: <strong>In-Stock</strong> → <strong style="color:var(--accent-red);">Out-of-Stock (×)</strong> → <strong>Disabled</strong>
-            </div>
-          </div>
-
-          <!-- Cut Length Mode Switcher -->
-          <div class="size-mode-tabs">
-            <button type="button" class="size-mode-btn active" id="modeStandardBtn" onclick="switchSizeMode('standard')">Standard Cuts (1.2M - 2.5M)</button>
-            <button type="button" class="size-mode-btn" id="modeSuitBtn" onclick="switchSizeMode('suit')">Suit &amp; Blazer Cuts (2.8M - 5.0M)</button>
-            <button type="button" class="size-mode-btn" id="modeAllBtn" onclick="switchSizeMode('all')">All / Custom Meters</button>
-          </div>
-
-          <!-- Interactive Cut Length Chips Grid -->
-          <div id="productSizeGrid" class="size-box-grid">
-            <!-- Rendered dynamically -->
-          </div>
-
-          <!-- Add Custom Meter Cut Tag on the fly -->
-          <div class="custom-size-row">
-            <input type="text" id="customSizeInput" class="form-control" placeholder="Add custom cut length (e.g. 1.75M, 2.20M, 4.5M)" style="font-size:0.8rem; padding:7px 10px; text-transform:uppercase;">
-            <button type="button" class="btn-admin" style="padding:6px 12px; font-size:0.75rem;" onclick="addCustomSizeTag()">+ ADD METER</button>
-          </div>
-
-          <!-- Per-Size Price Calculator & Manual Override -->
-          <div id="sizePriceListContainer" style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border-light);">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-              <span style="font-size:0.78rem; font-weight:700; color:#333;">Per-Size Pricing (Auto-calculated from Base Price × Meters, editable)</span>
-              <button type="button" class="btn-admin" style="padding:4px 10px; font-size:0.7rem; background:#555;" onclick="recalculateAllSizePrices(true)">↻ Recalculate All</button>
-            </div>
-            <div id="sizePriceGrid" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap:8px;"></div>
-          </div>
+          <div id="addSizesControllerRoot"></div>
         </div>
 
         <!-- 1. MAIN PRODUCT IMAGE UPLOAD -->
         <div class="form-group" style="background: #fafbfc; border: 1px solid var(--border-light); padding: 18px; border-radius: var(--radius-sm); margin-bottom: 24px;">
           <label style="display: flex; justify-content: space-between; align-items: center;">
-            <span>1. Primary / Main Product Image *</span>
-            <span style="font-size: 0.75rem; color: var(--accent-red); font-weight: 700;">REQUIRED (Cover Shot)</span>
+            <span>1. Primary / Main Product Image</span>
+            <span style="font-size: 0.75rem; color: var(--accent-red); font-weight: 700;">COVER SHOT (Or auto-filled from Default Color)</span>
           </label>
-          <input type="file" id="pMainImgFile" class="form-control" accept="image/*" required onchange="handleMainImageChange(this)">
+          <input type="file" id="pMainImgFile" class="form-control" accept="image/*" onchange="handleMainImageChange(this)">
           <div id="mainImagePreviewContainer" style="display: none; margin-top: 12px;">
             <div class="main-img-preview-box">
               <img id="mainImgPreviewTag" src="" alt="Main Preview">
               <span style="position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,0.8); color: #fff; font-size: 0.65rem; font-weight: 800; padding: 2px 6px; border-radius: 3px;">COVER</span>
             </div>
           </div>
+        </div>
+
+        <!-- 1.5 MULTIPLE COLOR VARIANTS & COLOR PHOTOS -->
+        <div class="color-variants-box">
+          <div class="color-variants-header">
+            <div>
+              <label style="margin-bottom:0; display:flex; align-items:center; gap:8px;">
+                <span>1B. Multiple Color Variants (Dots Below Photo on Website)</span>
+                <span id="addColorCountBadge" style="font-size:0.75rem; color:var(--accent-blue); font-weight:800;">0 Color(s)</span>
+              </label>
+              <p style="font-size:0.75rem; color:var(--text-muted); margin-top:3px;">Add every color (including the default color) with its matching photo. Shoppers can click each dot below the product photo to switch colors.</p>
+            </div>
+            <button type="button" class="btn-admin" style="padding:7px 12px; font-size:0.75rem;" onclick="addColorController && addColorController.addItem()">+ ADD COLOR</button>
+          </div>
+          <div id="addColorPresetsBar" class="color-preset-bar"></div>
+          <div id="addColorVariantsList" class="color-variants-list"></div>
         </div>
 
         <!-- 2. UNLIMITED GALLERY / SLIDER IMAGES UPLOAD -->
@@ -278,10 +262,8 @@
   <script>
     let stagedGalleryFiles = [];
     let loadedCategories = [];
-    let masterSizePresets = [];
-    let currentSizeMode = 'standard'; // 'standard' | 'suit' | 'all'
-    // Map of sizeLabel -> { status: 'in-stock' | 'out-of-stock' | 'unselected', type: 'standard'|'suit'|'custom' }
-    let productSizesState = {};
+    let addSizesCtrl = null;
+    let addColorController = null;
 
     function openDrawer() { document.getElementById('adminDrawer').classList.add('active'); }
     function closeDrawer(e) { if(e) e.stopPropagation(); document.getElementById('adminDrawer').classList.remove('active'); }
@@ -307,170 +289,43 @@
       }
     }
 
-    // 2. LOAD SIZES & INITIALIZE GRID
-    async function loadSizesState() {
-      const { data } = await window.fetchAdminSizePresets();
-      masterSizePresets = data || [];
-
-      // Initialize state for each preset
-      masterSizePresets.forEach(p => {
-        if (!productSizesState[p.size_label]) {
-          productSizesState[p.size_label] = {
-            status: p.is_active ? 'in-stock' : 'unselected',
-            type: p.type
-          };
-        }
-      });
-
-      renderSizeBoxes();
+    function ensureAddSizesController() {
+      if (!addSizesCtrl && typeof window.createSizesController === 'function') {
+        addSizesCtrl = window.createSizesController({
+          containerId: 'addSizesControllerRoot',
+          getBasePrice: () => parseFloat(document.getElementById('pPrice').value),
+          chipsGridId: 'productSizeGrid',
+          priceGridId: 'sizePriceGrid',
+          singleHintId: 'addSingleSizeHint',
+          customInputId: 'customSizeInput'
+        });
+      }
+      return addSizesCtrl;
     }
 
-    function switchSizeMode(mode) {
-      currentSizeMode = mode;
-      document.getElementById('modeStandardBtn').classList.toggle('active', mode === 'standard');
-      document.getElementById('modeSuitBtn').classList.toggle('active', mode === 'suit');
-      document.getElementById('modeAllBtn').classList.toggle('active', mode === 'all');
-      renderSizeBoxes();
+    // 2. LOAD SIZES & INITIALIZE SHARED CONTROLLER
+    async function loadSizesState() {
+      const ctrl = ensureAddSizesController();
+      const { data } = await window.fetchAdminSizePresets();
+      if (ctrl) ctrl.applyPresets(data || []);
     }
 
     function handleCategoryChange(categoryId) {
       const cat = loadedCategories.find(c => c.id === categoryId);
       if (!cat) return;
-      const catSlug = (cat.slug || cat.name || '').toLowerCase();
-      if (catSlug.includes('suiting')) {
-        switchSizeMode('suit');
-      } else {
-        switchSizeMode('standard');
-      }
+      const ctrl = ensureAddSizesController();
+      if (ctrl) ctrl.handleCategoryName(cat.slug || cat.name || '');
     }
 
-    function parseMeters(label) {
-      const m = String(label || '').match(/(\d+(?:\.\d+)?)/);
-      return m ? parseFloat(m[1]) : null;
-    }
+    window.clearAllAddSizes = function() {
+      const ctrl = ensureAddSizesController();
+      if (ctrl) ctrl.clearAllSizes();
+    };
 
-    function calcSizePrice(basePrice, label) {
-      if (!basePrice || isNaN(basePrice) || basePrice <= 0) return '';
-      const meters = parseMeters(label);
-      if (meters && meters > 0) {
-        return Math.round(basePrice * meters * 100) / 100;
-      }
-      return basePrice;
-    }
-
-    function recalculateAllSizePrices(force = false) {
-      const basePrice = parseFloat(document.getElementById('pPrice').value);
-      Object.keys(productSizesState).forEach(label => {
-        const item = productSizesState[label];
-        if (force || !item.manualPrice) {
-          const calc = calcSizePrice(basePrice, label);
-          item.price_override = calc !== '' ? calc : null;
-          if (force) item.manualPrice = false;
-        }
-      });
-      renderSizePriceInputs();
-    }
-
-    function renderSizePriceInputs() {
-      const grid = document.getElementById('sizePriceGrid');
-      if (!grid) return;
-      const selectedKeys = Object.keys(productSizesState).filter(
-        k => productSizesState[k].status !== 'unselected'
-      );
-      if (selectedKeys.length === 0) {
-        grid.innerHTML = '<div style="color:#888; font-size:0.75rem; grid-column:1/-1;">Select at least one cut length above to set its price.</div>';
-        return;
-      }
-      const basePrice = parseFloat(document.getElementById('pPrice').value);
-      grid.innerHTML = '';
-      selectedKeys.forEach(label => {
-        const item = productSizesState[label];
-        if (item.price_override === undefined || (item.price_override === null && !item.manualPrice)) {
-          const calc = calcSizePrice(basePrice, label);
-          item.price_override = calc !== '' ? calc : null;
-        }
-        const wrap = document.createElement('div');
-        wrap.style.cssText = 'display:flex; align-items:center; gap:6px; background:#fff; border:1px solid var(--border-light); padding:5px 8px; border-radius:4px;';
-        wrap.innerHTML = `
-          <span style="font-size:0.75rem; font-weight:800; min-width:38px;">${label}</span>
-          <span style="font-size:0.75rem; color:#666;">₹</span>
-          <input type="number" step="0.01" min="0" class="form-control" style="padding:3px 6px; font-size:0.8rem; height:26px;"
-            value="${item.price_override !== null && item.price_override !== undefined ? item.price_override : ''}"
-            placeholder="Auto">
-        `;
-        const input = wrap.querySelector('input');
-        input.addEventListener('input', (e) => {
-          const val = parseFloat(e.target.value);
-          item.price_override = isNaN(val) ? null : val;
-          item.manualPrice = e.target.value !== '';
-        });
-        grid.appendChild(wrap);
-      });
-    }
-
-    function renderSizeBoxes() {
-      const container = document.getElementById('productSizeGrid');
-      container.innerHTML = '';
-
-      const keys = Object.keys(productSizesState);
-      const filteredKeys = keys.filter(label => {
-        const item = productSizesState[label];
-        if (currentSizeMode === 'all') return true;
-        if (currentSizeMode === 'standard') return item.type === 'standard' || item.type === 'custom';
-        if (currentSizeMode === 'suit') return item.type === 'suit' || item.type === 'custom';
-        return true;
-      });
-
-      if (filteredKeys.length === 0) {
-        container.innerHTML = '<div style="color:#888; font-size:0.8rem;">No cut lengths available in this mode. Add one below.</div>';
-        return;
-      }
-
-      filteredKeys.forEach(label => {
-        const item = productSizesState[label];
-        const box = document.createElement('div');
-        box.className = `size-chip-box ${item.status}`;
-        box.textContent = label;
-        
-        let titleHint = 'In Stock (Click to mark Out of Stock)';
-        if (item.status === 'out-of-stock') titleHint = 'Out of Stock (Click to Remove)';
-        if (item.status === 'unselected') titleHint = 'Not Selected (Click to Include In Stock)';
-        box.title = titleHint;
-
-        box.onclick = () => cycleSizeStatus(label);
-        container.appendChild(box);
-      });
-      renderSizePriceInputs();
-    }
-
-    function cycleSizeStatus(label) {
-      const cur = productSizesState[label].status;
-      if (cur === 'in-stock') {
-        productSizesState[label].status = 'out-of-stock';
-      } else if (cur === 'out-of-stock') {
-        productSizesState[label].status = 'unselected';
-      } else {
-        productSizesState[label].status = 'in-stock';
-      }
-      renderSizeBoxes();
-    }
-
-    function addCustomSizeTag() {
-      const input = document.getElementById('customSizeInput');
-      const label = input.value.trim().toUpperCase();
-      if (!label) return;
-
-      if (!productSizesState[label]) {
-        productSizesState[label] = {
-          status: 'in-stock',
-          type: 'custom'
-        };
-      } else {
-        productSizesState[label].status = 'in-stock';
-      }
-      input.value = '';
-      renderSizeBoxes();
-    }
+    window.recalculateAllSizePrices = function(force = false) {
+      const ctrl = ensureAddSizesController();
+      if (ctrl) ctrl.recalculateAll(!!force);
+    };
 
     // 3. MAIN IMAGE PREVIEW
     function handleMainImageChange(input) {
@@ -562,6 +417,28 @@
     document.getElementById('newProductForm').addEventListener('submit', async function(e) {
       e.preventDefault();
       const submitBtn = document.getElementById('submitBtn');
+      const mainImgInput = document.getElementById('pMainImgFile');
+      const hasMainFile = !!(mainImgInput.files && mainImgInput.files[0]);
+      const hasColorPhoto = addColorController && addColorController.hasPendingOrExistingImages();
+
+      if (!hasMainFile && !hasColorPhoto) {
+        window.adminToast('Please upload a Primary Image or at least one Color Variant photo.', true);
+        return;
+      }
+
+      if (addColorController) {
+        const cvCheck = addColorController.validate();
+        if (!cvCheck.valid) {
+          window.adminToast(cvCheck.message, true);
+          return;
+        }
+      }
+
+      if (addSizesCtrl && !addSizesCtrl.hasActiveSizes()) {
+        window.adminToast('Please select at least one size / cut length before publishing.', true);
+        return;
+      }
+
       submitBtn.disabled = true;
       submitBtn.textContent = 'UPLOADING IMAGES & PUBLISHING...';
 
@@ -574,10 +451,24 @@
 
         const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') + '-' + Math.floor(1000 + Math.random() * 9000);
 
-        // Upload Main Cover Image
-        const mainImgInput = document.getElementById('pMainImgFile');
-        let mainImageUrl = 'images/logo.jpg';
-        if (mainImgInput.files && mainImgInput.files[0]) {
+        // Upload Color Variant Photos first (so Default Color can act as Main Cover if needed)
+        let colorPrep = { toSave: [], defaultImageUrl: null, error: null };
+        if (addColorController) {
+          colorPrep = await addColorController.prepareAndUpload((msg) => {
+            submitBtn.textContent = msg;
+          });
+          if (colorPrep.error) {
+            window.adminToast(colorPrep.error.message, true);
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'PUBLISH PRODUCT & ALL IMAGES';
+            return;
+          }
+        }
+
+        // Upload Main Cover Image (or fallback to Default Color photo)
+        let mainImageUrl = colorPrep.defaultImageUrl || 'images/logo.jpg';
+        if (hasMainFile) {
+          submitBtn.textContent = 'UPLOADING COVER IMAGE...';
           const uploadedUrl = await window.uploadFileToStorage(mainImgInput.files[0], 'product-images', 'products');
           if (uploadedUrl) mainImageUrl = uploadedUrl;
         }
@@ -616,6 +507,16 @@
 
         const productId = newProduct.id;
 
+        // Save Color Variants to product_colors
+        let colorWarn = null;
+        if (addColorController && colorPrep.toSave.length > 0) {
+          const colorSaveRes = await addColorController.saveToDb(productId, colorPrep.toSave);
+          if (colorSaveRes.error) {
+            console.error('Color variants save error:', colorSaveRes.error);
+            colorWarn = 'Product published, but saving colors failed (check migration 17_product_color_variants.sql).';
+          }
+        }
+
         // Upload all gallery images (unlimited)
         if (stagedGalleryFiles.length > 0) {
           submitBtn.textContent = `UPLOADING ${stagedGalleryFiles.length} GALLERY IMAGES...`;
@@ -628,41 +529,29 @@
         }
 
         // Save selected sizes with In-Stock / Out-of-Stock status
-        const selectedSizeKeys = Object.keys(productSizesState).filter(
-          k => productSizesState[k].status !== 'unselected'
-        );
-
-        let variantRows = [];
-        if (selectedSizeKeys.length > 0) {
-          variantRows = selectedSizeKeys.map(size => {
-            const isInStock = productSizesState[size].status === 'in-stock';
-            return {
+        const variantRows = addSizesCtrl
+          ? addSizesCtrl.buildVariantRows(productId, slug, 25)
+          : ['1.2M', '1.6M', '2.0M', '2.5M', '3.0M'].map(size => ({
               product_id: productId,
               size: size,
-              stock_quantity: isInStock ? 25 : 0,
-              is_in_stock: isInStock,
-              price_override: productSizesState[size].price_override ?? null,
+              stock_quantity: 25,
+              is_in_stock: true,
               sku: `CC-${slug.substring(0, 10).toUpperCase()}-${size}`
-            };
-          });
+            }));
+
+        if (variantRows.length > 0) {
+          const { error: variantErr } = await client.from('product_variants').insert(variantRows);
+          if (variantErr && (variantErr.message || '').includes('is_in_stock')) {
+            const fallbackRows = variantRows.map(({ is_in_stock, ...rest }) => rest);
+            await client.from('product_variants').insert(fallbackRows);
+          }
+        }
+
+        if (colorWarn) {
+          window.adminToast(colorWarn, true);
         } else {
-          // Fallback cloth material cut lengths if none picked
-          variantRows = ['1.2M', '1.6M', '2.0M', '2.5M', '3.0M'].map(size => ({
-            product_id: productId,
-            size: size,
-            stock_quantity: 25,
-            is_in_stock: true,
-            sku: `CC-${slug.substring(0, 10).toUpperCase()}-${size}`
-          }));
+          window.adminToast('Product, colors, sizes, and gallery images published successfully!');
         }
-
-        const { error: variantErr } = await client.from('product_variants').insert(variantRows);
-        if (variantErr && (variantErr.message || '').includes('is_in_stock')) {
-          const fallbackRows = variantRows.map(({ is_in_stock, ...rest }) => rest);
-          await client.from('product_variants').insert(fallbackRows);
-        }
-
-        window.adminToast('Product, sizes, and gallery images published successfully!');
         setTimeout(() => {
           window.location.href = 'all-products.html';
         }, 1200);
@@ -676,6 +565,14 @@
     });
 
     document.addEventListener('DOMContentLoaded', function() {
+      ensureAddSizesController();
+      if (!addColorController && typeof window.createColorVariantsController === 'function') {
+        addColorController = window.createColorVariantsController({
+          listId: 'addColorVariantsList',
+          presetBarId: 'addColorPresetsBar',
+          countBadgeId: 'addColorCountBadge'
+        });
+      }
       loadCategories();
       loadSizesState();
       document.addEventListener('adminSupabaseReady', function() {

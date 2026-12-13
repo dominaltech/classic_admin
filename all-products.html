@@ -119,7 +119,7 @@
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
           <div class="form-group">
             <label>Price (₹) *</label>
-            <input type="number" step="0.01" id="editProdPrice" class="form-control" required>
+            <input type="number" step="0.01" id="editProdPrice" class="form-control" required oninput="recalculateEditSizePrices(false)">
           </div>
           <div class="form-group">
             <label>MRP (₹) *</label>
@@ -149,32 +149,9 @@
           <textarea id="editProdDesc" rows="3" class="form-control"></textarea>
         </div>
 
-        <!-- FABRIC CUT LENGTHS & STOCK AVAILABILITY SELECTOR -->
+        <!-- FABRIC CUT LENGTHS / SINGLE PIECE PRICING & STOCK AVAILABILITY SELECTOR -->
         <div class="form-group" style="background: #fafbfc; border: 1px solid var(--border-light); padding: 16px; border-radius: 4px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-            <label style="margin-bottom:0;">Cut Length Availability &amp; Stock Status (Meters)</label>
-            <span style="font-size:0.72rem; color:var(--text-muted);">Click box to toggle status</span>
-          </div>
-
-          <div class="size-mode-tabs">
-            <button type="button" class="size-mode-btn active" id="editModeStandardBtn" onclick="switchEditSizeMode('standard')">Standard Cuts (1.2M - 2.5M)</button>
-            <button type="button" class="size-mode-btn" id="editModeSuitBtn" onclick="switchEditSizeMode('suit')">Suit &amp; Blazer Cuts (2.8M - 5.0M)</button>
-            <button type="button" class="size-mode-btn" id="editModeAllBtn" onclick="switchEditSizeMode('all')">All / Custom Meters</button>
-          </div>
-
-          <div id="editProductSizeGrid" class="size-box-grid"></div>
-          <div style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border-light);">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <span style="font-size:0.75rem; font-weight:700; color:#333;">Per-Size Pricing (Base Price × Meters, editable)</span>
-              <button type="button" class="btn-admin" style="padding:3px 8px; font-size:0.68rem; background:#555;" onclick="recalculateEditSizePrices(true)">↻ Recalculate All</button>
-            </div>
-            <div id="editSizePriceGrid" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap:8px;"></div>
-          </div>
-
-          <div class="custom-size-row">
-            <input type="text" id="editCustomSizeInput" class="form-control" placeholder="Add custom cut length (e.g. 1.75M, 2.20M, 4.5M)" style="font-size:0.8rem; padding:7px 10px; text-transform:uppercase;">
-            <button type="button" class="btn-admin" style="padding:6px 12px; font-size:0.75rem;" onclick="addEditCustomSizeTag()">+ ADD METER</button>
-          </div>
+          <div id="editSizesControllerRoot"></div>
         </div>
 
         <!-- 1. MAIN COVER IMAGE -->
@@ -187,6 +164,22 @@
               <input type="file" id="editProdImgFile" class="form-control" accept="image/*" style="margin-top: 4px;">
             </div>
           </div>
+        </div>
+
+        <!-- 1B. MULTIPLE COLOR VARIANTS & COLOR PHOTOS -->
+        <div class="color-variants-box" style="padding:14px; margin-bottom:16px;">
+          <div class="color-variants-header">
+            <div>
+              <label style="margin-bottom:0; display:flex; align-items:center; gap:8px;">
+                <span>Color Variants &amp; Photos</span>
+                <span id="editColorCountBadge" style="font-size:0.75rem; color:var(--accent-blue); font-weight:800;">0 Color(s)</span>
+              </label>
+              <p style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">Each color gets a clickable dot below the main photo on the website.</p>
+            </div>
+            <button type="button" class="btn-admin" style="padding:6px 10px; font-size:0.72rem;" onclick="editColorController && editColorController.addItem()">+ ADD COLOR</button>
+          </div>
+          <div id="editColorPresetsBar" class="color-preset-bar"></div>
+          <div id="editColorVariantsList" class="color-variants-list"></div>
         </div>
 
         <!-- 2. EXISTING GALLERY IMAGES -->
@@ -333,23 +326,43 @@
     let currentEditGallery = [];
     let editStagedNewFiles = [];
     let adminCategories = [];
-    let editProductSizesState = {};
-    let editSizeMode = 'standard';
+    let editSizesCtrl = null;
+    let editColorController = null;
 
     function openDrawer() { document.getElementById('adminDrawer').classList.add('active'); }
     function closeDrawer(e) { if(e) e.stopPropagation(); document.getElementById('adminDrawer').classList.remove('active'); }
 
+    async function ensureEditCategoriesLoaded() {
+      const catSelect = document.getElementById('editProdCategory');
+      if (!catSelect) return;
+      if (adminCategories.length === 0) {
+        const { data: categories } = await window.fetchAdminCategories(true);
+        adminCategories = categories || [];
+      }
+      if (adminCategories.length > 0) {
+        catSelect.innerHTML = adminCategories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      }
+    }
+
     async function loadInventory() {
       const tbody = document.getElementById('inventoryBody');
       try {
-        const { data: prods, error } = await window.fetchAdminProducts();
+        const [{ data: prods, error }] = await Promise.all([
+          window.fetchAdminProducts(),
+          ensureEditCategoriesLoaded()
+        ]);
         if (error || !prods || prods.length === 0) {
           tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #999; padding: 40px;">No products found in catalog.</td></tr>';
           return;
         }
 
         allProducts = prods;
-        tbody.innerHTML = prods.map(p => `
+        tbody.innerHTML = prods.map(p => {
+          const colors = Array.isArray(p.product_colors) ? p.product_colors : [];
+          const colorPreviewHtml = colors.length > 0
+            ? `<div class="admin-color-dots-preview" style="margin-top:4px;" title="${colors.map(c => c.color_name).join(', ')}">${colors.map(c => `<span class="admin-color-dot-pill" style="background:${c.color_hex || '#111'};"></span>`).join('')}<span style="font-size:0.7rem;color:#666;font-weight:700;">${colors.length} color(s)</span></div>`
+            : '';
+          return `
           <tr>
             <td>
               <img src="${p.main_image || 'images/logo.jpg'}" alt="${p.name}" style="width: 50px; height: 65px; object-fit: cover; border-radius: 4px; border: 1px solid #e0e0e0;">
@@ -357,6 +370,7 @@
             <td>
               <strong>${p.name}</strong>
               <div style="font-size: 0.75rem; color: #888;">${p.slug || ''}</div>
+              ${colorPreviewHtml}
             </td>
             <td><strong>₹${p.price}</strong></td>
             <td><span style="text-decoration: line-through; color: #999;">₹${p.mrp}</span></td>
@@ -373,15 +387,8 @@
               <button class="btn-admin btn-admin-danger" style="padding: 6px 12px; font-size: 0.75rem;" onclick="deleteProduct('${p.id}')">Delete</button>
             </td>
           </tr>
-        `).join('');
-
-        // Populate category dropdown for edit modal
-        const { data: categories } = await window.fetchAdminCategories(true);
-        adminCategories = categories || [];
-        const catSelect = document.getElementById('editProdCategory');
-        if (catSelect && adminCategories.length > 0) {
-          catSelect.innerHTML = adminCategories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
-        }
+        `;
+        }).join('');
       } catch(e) {
         console.error(e);
       }
@@ -390,6 +397,8 @@
     async function openEditModal(id) {
       const p = allProducts.find(item => item.id === id);
       if (!p) return;
+
+      await ensureEditCategoriesLoaded();
 
       document.getElementById('editProdId').value = p.id;
       document.getElementById('editProdName').value = p.name || '';
@@ -411,153 +420,51 @@
       currentEditGallery = galleryImages || [];
       renderExistingGalleryList();
 
-      // Fetch existing variants / sizes
-      const client = window.urSbClient || window.adminSupabase;
-      editProductSizesState = {};
-      
-      // Load master presets
-      const { data: presets } = await window.fetchAdminSizePresets();
-      (presets || []).forEach(pr => {
-        editProductSizesState[pr.size_label] = {
-          status: 'unselected',
-          type: pr.type
-        };
-      });
-
-      if (client) {
-        const { data: variants } = await client.from('product_variants').select('*').eq('product_id', p.id);
-        if (variants && variants.length > 0) {
-          variants.forEach(v => {
-            const isOut = v.is_in_stock === false || v.stock_quantity === 0;
-            const presetMatch = (presets || []).find(pr => pr.size_label === v.size);
-            const numVal = parseFloat(v.size) || 0;
-            const cutType = presetMatch ? presetMatch.type : (numVal >= 2.8 ? 'suit' : 'standard');
-            editProductSizesState[v.size] = {
-              status: isOut ? 'out-of-stock' : 'in-stock',
-              type: cutType,
-              variant_id: v.id,
-              price_override: v.price_override !== null && v.price_override !== undefined ? parseFloat(v.price_override) : null,
-              manualPrice: v.price_override !== null && v.price_override !== undefined
-            };
-          });
-        }
+      // Fetch existing color variants
+      if (editColorController) {
+        const { data: colorRows } = await window.fetchProductColors(p.id);
+        editColorController.reset(colorRows && colorRows.length > 0 ? colorRows : (p.product_colors || []));
       }
 
-      renderEditSizeBoxes();
+      // Fetch existing variants / sizes and load into shared sizes controller
+      const ctrl = ensureEditSizesController();
+      const client = window.urSbClient || window.adminSupabase;
+      const { data: presets } = await window.fetchAdminSizePresets();
+      let variants = [];
+      if (client) {
+        const { data: vData } = await client.from('product_variants').select('*').eq('product_id', p.id);
+        variants = vData || [];
+      }
+      if (ctrl) {
+        ctrl.loadFromVariants(variants, presets || [], p.price);
+      }
+
       document.getElementById('editModal').classList.add('active');
     }
 
-    function switchEditSizeMode(mode) {
-      editSizeMode = mode;
-      document.getElementById('editModeStandardBtn').classList.toggle('active', mode === 'standard');
-      document.getElementById('editModeSuitBtn').classList.toggle('active', mode === 'suit');
-      document.getElementById('editModeAllBtn').classList.toggle('active', mode === 'all');
-      renderEditSizeBoxes();
-    }
-
-    function parseEditMeters(label) {
-      const m = String(label || '').match(/(\d+(?:\.\d+)?)/);
-      return m ? parseFloat(m[1]) : null;
-    }
-
-    function calcEditSizePrice(basePrice, label) {
-      if (!basePrice || isNaN(basePrice) || basePrice <= 0) return '';
-      const meters = parseEditMeters(label);
-      return (meters && meters > 0) ? Math.round(basePrice * meters * 100) / 100 : basePrice;
-    }
-
-    function recalculateEditSizePrices(force = false) {
-      const basePrice = parseFloat(document.getElementById('editProdPrice').value);
-      Object.keys(editProductSizesState).forEach(label => {
-        const item = editProductSizesState[label];
-        if (force || !item.manualPrice) {
-          const calc = calcEditSizePrice(basePrice, label);
-          item.price_override = calc !== '' ? calc : null;
-          if (force) item.manualPrice = false;
-        }
-      });
-      renderEditSizePriceInputs();
-    }
-
-    function renderEditSizePriceInputs() {
-      const grid = document.getElementById('editSizePriceGrid');
-      if (!grid) return;
-      const activeKeys = Object.keys(editProductSizesState).filter(
-        k => editProductSizesState[k].status !== 'unselected'
-      );
-      if (activeKeys.length === 0) {
-        grid.innerHTML = '<div style="color:#888; font-size:0.75rem; grid-column:1/-1;">Select at least one cut length above to set its price.</div>';
-        return;
-      }
-      const basePrice = parseFloat(document.getElementById('editProdPrice').value);
-      grid.innerHTML = '';
-      activeKeys.forEach(label => {
-        const item = editProductSizesState[label];
-        if (item.price_override === undefined || (item.price_override === null && !item.manualPrice)) {
-          const calc = calcEditSizePrice(basePrice, label);
-          item.price_override = calc !== '' ? calc : null;
-        }
-        const wrap = document.createElement('div');
-        wrap.style.cssText = 'display:flex; align-items:center; gap:5px; background:#fff; border:1px solid var(--border-light); padding:4px 7px; border-radius:4px;';
-        wrap.innerHTML = `
-          <span style="font-size:0.75rem; font-weight:800; min-width:36px;">${label}</span>
-          <span style="font-size:0.75rem; color:#666;">₹</span>
-          <input type="number" step="0.01" min="0" class="form-control" style="padding:3px 5px; font-size:0.78rem; height:25px;"
-            value="${item.price_override !== null && item.price_override !== undefined ? item.price_override : ''}"
-            placeholder="Auto">
-        `;
-        const input = wrap.querySelector('input');
-        input.addEventListener('input', (e) => {
-          const val = parseFloat(e.target.value);
-          item.price_override = isNaN(val) ? null : val;
-          item.manualPrice = e.target.value !== '';
+    function ensureEditSizesController() {
+      if (!editSizesCtrl && typeof window.createSizesController === 'function') {
+        editSizesCtrl = window.createSizesController({
+          containerId: 'editSizesControllerRoot',
+          getBasePrice: () => parseFloat(document.getElementById('editProdPrice').value),
+          chipsGridId: 'editProductSizeGrid',
+          priceGridId: 'editSizePriceGrid',
+          singleHintId: 'editSingleSizeHint',
+          customInputId: 'editCustomSizeInput'
         });
-        grid.appendChild(wrap);
-      });
-    }
-
-    function renderEditSizeBoxes() {
-      const container = document.getElementById('editProductSizeGrid');
-      container.innerHTML = '';
-
-      const keys = Object.keys(editProductSizesState);
-      const filteredKeys = keys.filter(label => {
-        const item = editProductSizesState[label];
-        if (editSizeMode === 'all') return true;
-        if (editSizeMode === 'standard') return item.type === 'standard' || item.type === 'custom';
-        if (editSizeMode === 'suit') return item.type === 'suit' || item.type === 'custom';
-        return true;
-      });
-
-      filteredKeys.forEach(label => {
-        const item = editProductSizesState[label];
-        const box = document.createElement('div');
-        box.className = `size-chip-box ${item.status}`;
-        box.textContent = label;
-        box.title = item.status === 'in-stock' ? 'In-Stock (Click to mark Out of Stock)' : (item.status === 'out-of-stock' ? 'Out-of-Stock (Click to disable)' : 'Click to enable');
-        box.onclick = () => {
-          if (item.status === 'in-stock') item.status = 'out-of-stock';
-          else if (item.status === 'out-of-stock') item.status = 'unselected';
-          else item.status = 'in-stock';
-          renderEditSizeBoxes();
-        };
-        container.appendChild(box);
-      });
-      renderEditSizePriceInputs();
-    }
-
-    function addEditCustomSizeTag() {
-      const input = document.getElementById('editCustomSizeInput');
-      const label = input.value.trim().toUpperCase();
-      if (!label) return;
-      if (!editProductSizesState[label]) {
-        editProductSizesState[label] = { status: 'in-stock', type: 'custom' };
-      } else {
-        editProductSizesState[label].status = 'in-stock';
       }
-      input.value = '';
-      renderEditSizeBoxes();
+      return editSizesCtrl;
     }
+
+    window.recalculateEditSizePrices = function(force = false) {
+      const ctrl = ensureEditSizesController();
+      if (ctrl) ctrl.recalculateAll(!!force);
+    };
+
+    window.clearAllEditSizes = function() {
+      const ctrl = ensureEditSizesController();
+      if (ctrl) ctrl.clearAllSizes();
+    };
 
     function renderExistingGalleryList() {
       const container = document.getElementById('existingGalleryList');
@@ -628,6 +535,20 @@
     document.getElementById('editProductForm').addEventListener('submit', async function(e) {
       e.preventDefault();
       const saveBtn = document.getElementById('saveChangesBtn');
+
+      if (editColorController) {
+        const cvCheck = editColorController.validate();
+        if (!cvCheck.valid) {
+          window.adminToast(cvCheck.message, true);
+          return;
+        }
+      }
+
+      if (!editSizesCtrl || !editSizesCtrl.hasActiveSizes()) {
+        window.adminToast('Please select at least one size / cut length before saving.', true);
+        return;
+      }
+
       saveBtn.disabled = true;
       saveBtn.textContent = 'SAVING & UPLOADING...';
 
@@ -640,14 +561,30 @@
         const description = document.getElementById('editProdDesc').value.trim();
         const category_id = document.getElementById('editProdCategory') ? document.getElementById('editProdCategory').value : null;
 
+        let colorPrep = { toSave: [], defaultImageUrl: null, error: null };
+        if (editColorController) {
+          colorPrep = await editColorController.prepareAndUpload((msg) => {
+            saveBtn.textContent = msg;
+          });
+          if (colorPrep.error) {
+            window.adminToast(colorPrep.error.message, true);
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'SAVE CHANGES';
+            return;
+          }
+        }
+
         const fileInput = document.getElementById('editProdImgFile');
-        let updatePayload = { name, price, mrp, status, description, updated_at: new Date() };
+        const currentMainSrc = document.getElementById('editCurrentMainImg').getAttribute('src') || '';
+        let updatePayload = { name, price, mrp, status, description, updated_at: new Date().toISOString() };
         if (category_id) updatePayload.category_id = category_id;
 
-        // 1. Upload new cover image if provided
+        // 1. Upload new cover image if provided, or auto-fill if cover was placeholder
         if (fileInput.files && fileInput.files.length > 0) {
           const uploadedUrl = await window.uploadFileToStorage(fileInput.files[0], 'product-images', 'products');
           if (uploadedUrl) updatePayload.main_image = uploadedUrl;
+        } else if (colorPrep.defaultImageUrl && (!currentMainSrc || currentMainSrc.includes('images/logo'))) {
+          updatePayload.main_image = colorPrep.defaultImageUrl;
         }
 
         const client = window.urSbClient || window.adminSupabase || (window.supabase ? window.supabase.createClient(window.UR_CONFIG.SUPABASE_URL, window.UR_CONFIG.SUPABASE_ANON_KEY) : null);
@@ -666,6 +603,16 @@
           return;
         }
 
+        // 1B. Save color variants
+        let colorWarn = null;
+        if (editColorController) {
+          const colorRes = await editColorController.saveToDb(id, colorPrep.toSave);
+          if (colorRes.error) {
+            console.error('Color variants save error:', colorRes.error);
+            colorWarn = 'Product saved, but saving colors failed (check migration 17_product_color_variants.sql).';
+          }
+        }
+
         // 2. Upload newly staged gallery images
         if (editStagedNewFiles.length > 0) {
           const results = await window.uploadMultipleFiles(editStagedNewFiles, 'product-images', 'products');
@@ -676,29 +623,24 @@
         }
 
         // 3. Update size variants and availability in product_variants
-        const activeSizes = Object.keys(editProductSizesState).filter(k => editProductSizesState[k].status !== 'unselected');
-        if (activeSizes.length > 0) {
+        if (editSizesCtrl && editSizesCtrl.hasActiveSizes()) {
           // Delete old variants and re-insert updated ones
           await client.from('product_variants').delete().eq('product_id', id);
-          const newVariants = activeSizes.map(size => {
-            const isInStock = editProductSizesState[size].status === 'in-stock';
-            return {
-              product_id: id,
-              size: size,
-              stock_quantity: isInStock ? 25 : 0,
-              is_in_stock: isInStock,
-              price_override: editProductSizesState[size].price_override ?? null,
-              sku: `CC-${id.substring(0, 8).toUpperCase()}-${size}`
-            };
-          });
-          const { error: variantErr } = await client.from('product_variants').insert(newVariants);
-          if (variantErr && (variantErr.message || '').includes('is_in_stock')) {
-            const fallbackVariants = newVariants.map(({ is_in_stock, ...rest }) => rest);
-            await client.from('product_variants').insert(fallbackVariants);
+          const newVariants = editSizesCtrl.buildVariantRows(id, id, 25);
+          if (newVariants.length > 0) {
+            const { error: variantErr } = await client.from('product_variants').insert(newVariants);
+            if (variantErr && (variantErr.message || '').includes('is_in_stock')) {
+              const fallbackVariants = newVariants.map(({ is_in_stock, ...rest }) => rest);
+              await client.from('product_variants').insert(fallbackVariants);
+            }
           }
         }
 
-        window.adminToast('Product details, sizes, and gallery updated successfully!');
+        if (colorWarn) {
+          window.adminToast(colorWarn, true);
+        } else {
+          window.adminToast('Product details, colors, sizes, and gallery updated successfully!');
+        }
         closeEditModal();
         loadInventory();
 
@@ -722,6 +664,7 @@
         // Safe cleanup: delete child records first so foreign keys never fail
         await client.from('product_variants').delete().eq('product_id', id);
         await client.from('product_images').delete().eq('product_id', id);
+        await client.from('product_colors').delete().eq('product_id', id);
         const { error } = await client.from('products').delete().eq('id', id);
         if (error) {
           window.adminToast('Delete error: ' + error.message, true);
@@ -735,6 +678,14 @@
     }
 
     document.addEventListener('DOMContentLoaded', function() {
+      ensureEditSizesController();
+      if (!editColorController && typeof window.createColorVariantsController === 'function') {
+        editColorController = window.createColorVariantsController({
+          listId: 'editColorVariantsList',
+          presetBarId: 'editColorPresetsBar',
+          countBadgeId: 'editColorCountBadge'
+        });
+      }
       loadInventory();
       document.addEventListener('adminSupabaseReady', loadInventory);
     });

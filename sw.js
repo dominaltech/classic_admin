@@ -1,5 +1,5 @@
-// CLASSIC COLLECTION SOLAPUR ADMIN SERVICE WORKER (V7 - LIGHT CREAM THEME)
-const CACHE_NAME = 'classic-admin-v7';
+// CLASSIC COLLECTION SOLAPUR ADMIN SERVICE WORKER (V8 - MULTI-COLOR & SINGLE-PIECE PRICING)
+const CACHE_NAME = 'classic-admin-v8';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

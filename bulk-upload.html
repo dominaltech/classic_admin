@@ -92,27 +92,60 @@
       <input type="file" id="bulkImageInput" multiple accept="image/*" style="display: none;" onchange="handleBulkFilesSelected(this)">
     </div>
 
-    <!-- 2. BATCH DEFAULTS BAR -->
-    <div class="bulk-config-card" id="batchConfigBar" style="display: none;">
-      <h3 style="font-size: 1rem; font-weight: 800; text-transform: uppercase; margin-bottom: 16px; color: #111;">BATCH DEFAULT SETTINGS (Apply to all queued items)</h3>
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px;">
+    <!-- 2. BATCH DEFAULTS BAR (Matches Single-Product Add Fields) -->
+    <div class="bulk-config-card" id="batchConfigBar">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px; border-bottom:1px solid var(--border-light); padding-bottom:12px;">
+        <div>
+          <h3 style="font-size: 1rem; font-weight: 800; text-transform: uppercase; color: #111; margin:0;">BATCH DEFAULT SETTINGS (Same as Single Product — Applied to Queued Items)</h3>
+          <p style="font-size:0.78rem; color:var(--text-muted); margin-top:3px;">Configure defaults before or after choosing images. Any change can be applied across all queued products.</p>
+        </div>
+        <button type="button" class="btn-admin" style="padding:7px 14px; font-size:0.75rem; background:#111;" onclick="applyAllDefaultsToQueue()">APPLY ALL DEFAULTS TO QUEUE</button>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 16px;">
         <div class="form-group" style="margin-bottom: 0;">
-          <label>Default Category</label>
-          <select id="defaultCategory" class="form-control" onchange="applyDefaultCategoryToQueue(this.value)">
+          <label>Default Category *</label>
+          <select id="defaultCategory" class="form-control" onchange="handleDefaultCategoryChange(this.value)">
             <option value="">Loading categories...</option>
           </select>
         </div>
         <div class="form-group" style="margin-bottom: 0;">
-          <label>Default Price (₹)</label>
-          <input type="number" id="defaultPrice" class="form-control" value="999.00" onchange="applyDefaultPriceToQueue(this.value)">
+          <label>Default Selling Price (₹) *</label>
+          <input type="number" step="0.01" id="defaultPrice" class="form-control" value="999.00" oninput="applyDefaultPriceToQueue(this.value)">
         </div>
         <div class="form-group" style="margin-bottom: 0;">
-          <label>Default MRP (₹)</label>
-          <input type="number" id="defaultMrp" class="form-control" value="1999.00" onchange="applyDefaultMrpToQueue(this.value)">
+          <label>Default Original MRP (₹) *</label>
+          <input type="number" step="0.01" id="defaultMrp" class="form-control" value="1999.00" oninput="applyDefaultMrpToQueue(this.value)">
         </div>
         <div class="form-group" style="margin-bottom: 0;">
           <label>Default Stock Qty</label>
-          <input type="number" id="defaultStock" class="form-control" value="25">
+          <input type="number" id="defaultStock" class="form-control" value="25" oninput="applyDefaultStockToQueue(this.value)">
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-bottom: 18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <label style="margin-bottom:0;">Default Product Description</label>
+          <button type="button" class="btn-admin" style="padding:4px 10px; font-size:0.7rem; background:#444;" onclick="applyDefaultDescToQueue()">Apply Description to All</button>
+        </div>
+        <textarea id="defaultDesc" rows="2" class="form-control" placeholder="Premium 420 GSM unstitched cloth material, ideal for bespoke formal, traditional & casual custom tailoring..."></textarea>
+      </div>
+
+      <div class="bulk-queue-sections-grid">
+        <div class="bulk-sub-panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <label style="margin-bottom:0; font-size:0.8rem; font-weight:800;">Default Available Cut Lengths (Meters), Stock &amp; Pricing</label>
+            <button type="button" class="btn-admin" style="padding:4px 10px; font-size:0.7rem; background:#444;" onclick="applyDefaultSizesToQueue()">Apply Sizes &amp; Prices to All</button>
+          </div>
+          <div id="batchDefaultSizesRoot"></div>
+        </div>
+
+        <div class="bulk-sub-panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <label style="margin-bottom:0; font-size:0.8rem; font-weight:800;">Default Additional Gallery Images (Optional)</label>
+            <button type="button" class="btn-admin" style="padding:4px 10px; font-size:0.7rem; background:#444;" onclick="applyDefaultGalleryToQueue()">Copy Gallery to All</button>
+          </div>
+          <div id="batchDefaultGalleryRoot"></div>
         </div>
       </div>
     </div>
@@ -139,9 +172,7 @@
         </div>
       </div>
 
-      <div class="admin-table-wrapper" style="margin-bottom: 24px;">
-        <div id="queueItemsList"></div>
-      </div>
+      <div id="queueItemsList" style="margin-bottom: 24px;"></div>
 
       <div style="display: flex; gap: 16px; margin-top: 20px;">
         <button type="button" id="startBatchBtn" class="btn-admin" onclick="startBulkPublish()" style="flex: 1; padding: 16px; font-size: 1rem; background: var(--accent-green);">
@@ -266,133 +297,350 @@
 
   <script>
     let categoriesList = [];
+    let masterSizePresets = [];
     let queuedProducts = [];
+    let batchSizesCtrl = null;
+    let batchGalleryCtrl = null;
+
+    function escAttr(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
 
     // 1. CLEAN FILENAME TO PRODUCT TITLE
     function formatFileNameToTitle(filename) {
-      // remove extension
       const withoutExt = filename.replace(/\.[^/.]+$/, "");
-      // replace underscores, hyphens with spaces
       let clean = withoutExt.replace(/[_-]+/g, " ");
-      // capitalize each word
       return clean.replace(/\b\w/g, l => l.toUpperCase()).trim();
     }
 
-    // 2. LOAD CATEGORIES
+    // 2. LOAD CATEGORIES & SIZE PRESETS
     async function loadCategories() {
-      const { data: cats } = await window.fetchAdminCategories();
-      categoriesList = cats || [
-        { id: "c1000000-0000-0000-0000-000000000001", name: "Oversized" },
-        { id: "c1000000-0000-0000-0000-000000000002", name: "Baggy" },
-        { id: "c1000000-0000-0000-0000-000000000003", name: "Linen Pants" },
-        { id: "c1000000-0000-0000-0000-000000000004", name: "Plain T-Shirts" },
-        { id: "c1000000-0000-0000-0000-000000000005", name: "Printed T-Shirts" },
-        { id: "c1000000-0000-0000-0000-000000000007", name: "Hoodies" }
+      const { data: cats } = await window.fetchAdminCategories(true);
+      categoriesList = (cats && cats.length > 0) ? cats.filter(c => c.is_active !== false) : [
+        { id: "c1000000-0000-0000-0000-000000000001", name: "Suiting" },
+        { id: "c1000000-0000-0000-0000-000000000002", name: "Shirting" },
+        { id: "c1000000-0000-0000-0000-000000000003", name: "Cotton" },
+        { id: "c1000000-0000-0000-0000-000000000004", name: "Linen" },
+        { id: "c1000000-0000-0000-0000-000000000005", name: "Khadi" },
+        { id: "c1000000-0000-0000-0000-000000000006", name: "Silk" }
       ];
 
       const defaultCatSelect = document.getElementById('defaultCategory');
+      const prevVal = defaultCatSelect.value;
       defaultCatSelect.innerHTML = categoriesList.map((c, i) => `
-        <option value="${c.id}" ${i===0?'selected':''}>${c.name}</option>
+        <option value="${c.id}" ${(prevVal ? c.id === prevVal : i === 0) ? 'selected' : ''}>${c.name}</option>
       `).join('');
+
+      // Sync category selects inside existing queued cards
+      queuedProducts.forEach(item => {
+        const card = document.getElementById(`qcard_${item.id}`);
+        if (!card) return;
+        const sel = card.querySelector('.js-q-category');
+        if (sel) {
+          sel.innerHTML = categoriesList.map(c => `<option value="${c.id}" ${c.id === item.category_id ? 'selected' : ''}>${c.name}</option>`).join('');
+        }
+      });
     }
 
-    // 3. HANDLE BULK FILE SELECTION
-    function handleBulkFilesSelected(input) {
-      if (!input.files || input.files.length === 0) return;
-      const defaultCat = document.getElementById('defaultCategory').value || (categoriesList[0] ? categoriesList[0].id : '');
-      const defaultP = parseFloat(document.getElementById('defaultPrice').value) || 999.00;
-      const defaultM = parseFloat(document.getElementById('defaultMrp').value) || 1999.00;
+    async function loadBatchPresets() {
+      const { data } = await window.fetchAdminSizePresets();
+      masterSizePresets = data || [];
+      if (batchSizesCtrl) {
+        batchSizesCtrl.applyPresets(masterSizePresets);
+      }
+    }
 
-      Array.from(input.files).forEach(file => {
-        if (!file.type.startsWith('image/')) return;
-        queuedProducts.push({
-          id: 'queue_' + Math.random().toString(36).substring(2, 9),
+    // 3. CREATE & MOUNT QUEUED PRODUCT CARD (WITH FULL SINGLE-PRODUCT FIELDS)
+    function enqueueFiles(fileList) {
+      const files = Array.from(fileList || []).filter(f => f && f.type && f.type.startsWith('image/'));
+      if (files.length === 0) return;
+
+      const defaultCat = document.getElementById('defaultCategory').value || (categoriesList[0] ? categoriesList[0].id : '');
+      const defaultP = parseFloat(document.getElementById('defaultPrice').value);
+      const defaultM = parseFloat(document.getElementById('defaultMrp').value);
+      const defaultStock = parseInt(document.getElementById('defaultStock').value, 10) || 25;
+      const defaultDesc = (document.getElementById('defaultDesc').value || '').trim();
+      const sizeSnapshot = batchSizesCtrl ? batchSizesCtrl.getSnapshot() : null;
+      const defaultGallery = batchGalleryCtrl ? batchGalleryCtrl.getFiles() : [];
+
+      files.forEach(file => {
+        const item = {
+          id: 'q_' + Math.random().toString(36).substring(2, 10),
           file: file,
+          previewUrl: URL.createObjectURL(file),
           name: formatFileNameToTitle(file.name),
           category_id: defaultCat,
-          price: defaultP,
-          mrp: defaultM,
+          price: isNaN(defaultP) ? 999 : defaultP,
+          mrp: isNaN(defaultM) ? 1999 : defaultM,
+          stockQty: defaultStock,
+          description: defaultDesc,
           status: 'pending',
-          statusMsg: 'Ready'
-        });
+          statusMsg: 'Ready',
+          sizesCtrl: null,
+          colorCtrl: null,
+          galleryCtrl: null
+        };
+        queuedProducts.push(item);
+        mountQueueCard(item, sizeSnapshot, defaultGallery);
       });
 
-      input.value = '';
-      renderQueue();
+      updateQueueUIHeader();
     }
 
-    function removeQueueItem(index) {
-      queuedProducts.splice(index, 1);
-      renderQueue();
+    function mountQueueCard(item, sizeSnapshot, defaultGallery) {
+      const container = document.getElementById('queueItemsList');
+      const card = document.createElement('div');
+      card.className = 'bulk-queue-card';
+      card.id = `qcard_${item.id}`;
+
+      const coverInputId = `qCover_${item.id}`;
+      card.innerHTML = `
+        <div class="bulk-queue-card-header">
+          <div class="bulk-queue-cover-box">
+            <img src="${escAttr(item.previewUrl)}" class="js-q-cover-img" alt="${escAttr(item.name)}">
+            <label for="${coverInputId}" class="color-variant-upload-btn" style="font-size:0.68rem; padding:3px 7px; width:100%; justify-content:center;">Change Cover</label>
+            <input type="file" id="${coverInputId}" accept="image/*" style="display:none;">
+            <span class="js-q-status" style="font-size:0.68rem; font-weight:800; color:#555;"><span class="status-dot status-pending"></span>Ready</span>
+          </div>
+
+          <div class="bulk-queue-fields-grid">
+            <div class="form-group" style="margin-bottom:0; grid-column: span 2;">
+              <label style="font-size:0.7rem;">Product Name *</label>
+              <input type="text" class="form-control js-q-name" value="${escAttr(item.name)}" style="padding:7px 10px; font-weight:700;">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size:0.7rem;">Category *</label>
+              <select class="form-control js-q-category" style="padding:7px 10px;">
+                ${categoriesList.map(c => `<option value="${c.id}" ${c.id === item.category_id ? 'selected' : ''}>${c.name}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size:0.7rem;">Selling Price (₹) *</label>
+              <input type="number" step="0.01" class="form-control js-q-price" value="${item.price}" style="padding:7px 10px;">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size:0.7rem;">Original MRP (₹) *</label>
+              <input type="number" step="0.01" class="form-control js-q-mrp" value="${item.mrp}" style="padding:7px 10px;">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size:0.7rem;">Stock Qty</label>
+              <input type="number" min="0" class="form-control js-q-stock" value="${item.stockQty}" style="padding:7px 10px;">
+            </div>
+            <div class="form-group" style="margin-bottom:0; grid-column: 1 / -1;">
+              <label style="font-size:0.7rem;">Product Description</label>
+              <textarea rows="2" class="form-control js-q-desc" placeholder="Product description...">${escAttr(item.description)}</textarea>
+            </div>
+          </div>
+
+          <button type="button" class="btn-admin btn-admin-danger js-q-remove" style="padding:6px 10px; font-size:0.75rem;" title="Remove from queue">Remove</button>
+        </div>
+
+        <div class="bulk-queue-sections-grid">
+          <div class="bulk-sub-panel">
+            <label style="font-size:0.78rem; font-weight:800; display:block; margin-bottom:8px;">Available Cut Lengths (Meters), Stock &amp; Per-Size Pricing</label>
+            <div id="qSizes_${item.id}"></div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="bulk-sub-panel">
+              <div class="color-variants-header" style="margin-bottom:8px;">
+                <label style="margin-bottom:0; font-size:0.78rem; font-weight:800; display:flex; align-items:center; gap:8px;">
+                  <span>Color Variants (Dots Below Photo)</span>
+                  <span id="qColorBadge_${item.id}" style="font-size:0.72rem; color:var(--accent-blue); font-weight:800;">0 Color(s)</span>
+                </label>
+                <button type="button" class="btn-admin js-q-add-color" style="padding:5px 10px; font-size:0.7rem;">+ ADD COLOR</button>
+              </div>
+              <div id="qColorPresets_${item.id}" class="color-preset-bar" style="margin-bottom:8px;"></div>
+              <div id="qColorList_${item.id}" class="color-variants-list"></div>
+            </div>
+
+            <div class="bulk-sub-panel">
+              <label style="font-size:0.78rem; font-weight:800; display:block; margin-bottom:8px;">Additional Gallery Images</label>
+              <div id="qGallery_${item.id}"></div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      container.appendChild(card);
+
+      // Mount controllers inside the persistent card
+      item.sizesCtrl = window.createSizesController({
+        containerId: `qSizes_${item.id}`,
+        getBasePrice: () => item.price,
+        initialState: sizeSnapshot ? sizeSnapshot.sizesState : null,
+        initialMode: sizeSnapshot ? sizeSnapshot.mode : 'standard',
+        initialPricingMode: sizeSnapshot ? sizeSnapshot.pricingMode : 'per-meter'
+      });
+      if (!sizeSnapshot && masterSizePresets.length > 0) {
+        item.sizesCtrl.applyPresets(masterSizePresets);
+      }
+
+      item.colorCtrl = window.createColorVariantsController({
+        listId: `qColorList_${item.id}`,
+        presetBarId: `qColorPresets_${item.id}`,
+        countBadgeId: `qColorBadge_${item.id}`
+      });
+
+      item.galleryCtrl = window.createGalleryController({
+        containerId: `qGallery_${item.id}`,
+        initialFiles: defaultGallery
+      });
+
+      // Bind card events
+      card.querySelector(`#${coverInputId}`).addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        if (item.previewUrl && item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl);
+        item.file = f;
+        item.previewUrl = URL.createObjectURL(f);
+        card.querySelector('.js-q-cover-img').src = item.previewUrl;
+      });
+      card.querySelector('.js-q-name').addEventListener('input', (e) => { item.name = e.target.value; });
+      card.querySelector('.js-q-category').addEventListener('change', (e) => {
+        item.category_id = e.target.value;
+        const catObj = categoriesList.find(c => c.id === item.category_id);
+        if (catObj && item.sizesCtrl) item.sizesCtrl.handleCategoryName(catObj.name);
+      });
+      card.querySelector('.js-q-price').addEventListener('input', (e) => {
+        item.price = parseFloat(e.target.value);
+        if (item.sizesCtrl) item.sizesCtrl.recalculateAll(false);
+      });
+      card.querySelector('.js-q-mrp').addEventListener('input', (e) => { item.mrp = parseFloat(e.target.value); });
+      card.querySelector('.js-q-stock').addEventListener('input', (e) => { item.stockQty = parseInt(e.target.value, 10) || 0; });
+      card.querySelector('.js-q-desc').addEventListener('input', (e) => { item.description = e.target.value; });
+      card.querySelector('.js-q-add-color').addEventListener('click', () => item.colorCtrl && item.colorCtrl.addItem());
+      card.querySelector('.js-q-remove').addEventListener('click', () => removeQueueItemById(item.id));
+    }
+
+    function updateQueueUIHeader() {
+      const countEl = document.getElementById('queueCount');
+      const queuedSection = document.getElementById('queuedSection');
+      countEl.textContent = queuedProducts.length;
+      queuedSection.style.display = queuedProducts.length > 0 ? 'block' : 'none';
+    }
+
+    function handleBulkFilesSelected(input) {
+      if (!input.files || input.files.length === 0) return;
+      enqueueFiles(input.files);
+      input.value = '';
+    }
+
+    function removeQueueItemById(itemId) {
+      const idx = queuedProducts.findIndex(q => q.id === itemId);
+      if (idx === -1) return;
+      const item = queuedProducts[idx];
+      if (item.previewUrl && item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl);
+      queuedProducts.splice(idx, 1);
+      const card = document.getElementById(`qcard_${itemId}`);
+      if (card) card.remove();
+      updateQueueUIHeader();
     }
 
     function clearAllQueue() {
       if (!confirm('Clear all queued items?')) return;
+      queuedProducts.forEach(item => {
+        if (item.previewUrl && item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl);
+      });
       queuedProducts = [];
-      renderQueue();
+      document.getElementById('queueItemsList').innerHTML = '';
+      updateQueueUIHeader();
     }
 
-    function applyDefaultCategoryToQueue(catId) {
-      queuedProducts.forEach(item => item.category_id = catId);
-      renderQueue();
+    function handleDefaultCategoryChange(catId) {
+      const catObj = categoriesList.find(c => c.id === catId);
+      if (catObj && batchSizesCtrl) {
+        batchSizesCtrl.handleCategoryName(catObj.name);
+      }
+      queuedProducts.forEach(item => {
+        item.category_id = catId;
+        const card = document.getElementById(`qcard_${item.id}`);
+        if (card) {
+          const sel = card.querySelector('.js-q-category');
+          if (sel) sel.value = catId;
+        }
+        if (catObj && item.sizesCtrl) item.sizesCtrl.handleCategoryName(catObj.name);
+      });
     }
 
     function applyDefaultPriceToQueue(price) {
-      queuedProducts.forEach(item => item.price = parseFloat(price) || 999);
-      renderQueue();
+      const val = parseFloat(price);
+      if (batchSizesCtrl) batchSizesCtrl.recalculateAll(false);
+      queuedProducts.forEach(item => {
+        item.price = isNaN(val) ? 999 : val;
+        const card = document.getElementById(`qcard_${item.id}`);
+        if (card) {
+          const input = card.querySelector('.js-q-price');
+          if (input) input.value = item.price;
+        }
+        if (item.sizesCtrl) item.sizesCtrl.recalculateAll(false);
+      });
     }
 
     function applyDefaultMrpToQueue(mrp) {
-      queuedProducts.forEach(item => item.mrp = parseFloat(mrp) || 1999);
-      renderQueue();
+      const val = parseFloat(mrp);
+      queuedProducts.forEach(item => {
+        item.mrp = isNaN(val) ? 1999 : val;
+        const card = document.getElementById(`qcard_${item.id}`);
+        if (card) {
+          const input = card.querySelector('.js-q-mrp');
+          if (input) input.value = item.mrp;
+        }
+      });
     }
 
-    function renderQueue() {
-      const countEl = document.getElementById('queueCount');
-      const container = document.getElementById('queueItemsList');
-      const configBar = document.getElementById('batchConfigBar');
-      const queuedSection = document.getElementById('queuedSection');
+    function applyDefaultStockToQueue(stock) {
+      const val = parseInt(stock, 10);
+      queuedProducts.forEach(item => {
+        item.stockQty = isNaN(val) ? 25 : val;
+        const card = document.getElementById(`qcard_${item.id}`);
+        if (card) {
+          const input = card.querySelector('.js-q-stock');
+          if (input) input.value = item.stockQty;
+        }
+      });
+    }
 
-      countEl.textContent = queuedProducts.length;
+    function applyDefaultDescToQueue() {
+      const desc = document.getElementById('defaultDesc').value || '';
+      queuedProducts.forEach(item => {
+        item.description = desc;
+        const card = document.getElementById(`qcard_${item.id}`);
+        if (card) {
+          const ta = card.querySelector('.js-q-desc');
+          if (ta) ta.value = desc;
+        }
+      });
+      if (queuedProducts.length > 0) window.adminToast('Default description applied to all queued products.');
+    }
 
-      if (queuedProducts.length === 0) {
-        configBar.style.display = 'none';
-        queuedSection.style.display = 'none';
-        container.innerHTML = '';
-        return;
-      }
+    function applyDefaultSizesToQueue() {
+      if (!batchSizesCtrl) return;
+      const snap = batchSizesCtrl.getSnapshot();
+      queuedProducts.forEach(item => {
+        if (item.sizesCtrl) item.sizesCtrl.applySnapshot(snap);
+      });
+      if (queuedProducts.length > 0) window.adminToast('Default cut lengths & prices applied to all queued products.');
+    }
 
-      configBar.style.display = 'block';
-      queuedSection.style.display = 'block';
+    function applyDefaultGalleryToQueue() {
+      if (!batchGalleryCtrl) return;
+      const files = batchGalleryCtrl.getFiles();
+      queuedProducts.forEach(item => {
+        if (item.galleryCtrl) item.galleryCtrl.setFiles(files);
+      });
+      if (queuedProducts.length > 0) window.adminToast('Default gallery shots copied to all queued products.');
+    }
 
-      container.innerHTML = queuedProducts.map((item, idx) => `
-        <div class="batch-item-row" id="row_${item.id}">
-          <div>
-            <img src="${URL.createObjectURL(item.file)}" style="width: 54px; height: 68px; object-fit: cover; border-radius: 4px; border: 1px solid #ddd;">
-          </div>
-          <div>
-            <label style="font-size: 0.7rem; color: #777; font-weight: 700;">PRODUCT NAME</label>
-            <input type="text" class="form-control" value="${item.name}" onchange="queuedProducts[${idx}].name = this.value" style="padding: 6px 10px; font-weight: 700;">
-          </div>
-          <div>
-            <label style="font-size: 0.7rem; color: #777; font-weight: 700;">CATEGORY</label>
-            <select class="form-control" onchange="queuedProducts[${idx}].category_id = this.value" style="padding: 6px 10px;">
-              ${categoriesList.map(c => `<option value="${c.id}" ${c.id === item.category_id ? 'selected' : ''}>${c.name}</option>`).join('')}
-            </select>
-          </div>
-          <div>
-            <label style="font-size: 0.7rem; color: #777; font-weight: 700;">PRICE (₹)</label>
-            <input type="number" class="form-control" value="${item.price}" onchange="queuedProducts[${idx}].price = parseFloat(this.value)" style="padding: 6px 10px;">
-          </div>
-          <div>
-            <label style="font-size: 0.7rem; color: #777; font-weight: 700;">MRP (₹)</label>
-            <input type="number" class="form-control" value="${item.mrp}" onchange="queuedProducts[${idx}].mrp = parseFloat(this.value)" style="padding: 6px 10px;">
-          </div>
-          <div style="text-align: right;">
-            <button type="button" onclick="removeQueueItem(${idx})" style="background: none; border: none; color: var(--accent-red); font-size: 1.2rem; cursor: pointer;">×</button>
-          </div>
-        </div>
-      `).join('');
+    function applyAllDefaultsToQueue() {
+      handleDefaultCategoryChange(document.getElementById('defaultCategory').value);
+      applyDefaultPriceToQueue(document.getElementById('defaultPrice').value);
+      applyDefaultMrpToQueue(document.getElementById('defaultMrp').value);
+      applyDefaultStockToQueue(document.getElementById('defaultStock').value);
+      applyDefaultDescToQueue();
+      applyDefaultSizesToQueue();
+      applyDefaultGalleryToQueue();
+      window.adminToast('All batch defaults applied across queued items!');
     }
 
     // Drag & drop support
@@ -412,33 +660,45 @@
       }, false);
     });
     dropZone.addEventListener('drop', e => {
-      const dt = e.dataTransfer;
-      const files = dt.files;
-      if (files && files.length > 0) {
-        const defaultCat = document.getElementById('defaultCategory').value || (categoriesList[0] ? categoriesList[0].id : '');
-        const defaultP = parseFloat(document.getElementById('defaultPrice').value) || 999.00;
-        const defaultM = parseFloat(document.getElementById('defaultMrp').value) || 1999.00;
-
-        Array.from(files).forEach(file => {
-          if (!file.type.startsWith('image/')) return;
-          queuedProducts.push({
-            id: 'queue_' + Math.random().toString(36).substring(2, 9),
-            file: file,
-            name: formatFileNameToTitle(file.name),
-            category_id: defaultCat,
-            price: defaultP,
-            mrp: defaultM,
-            status: 'pending',
-            statusMsg: 'Ready'
-          });
-        });
-        renderQueue();
-      }
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length > 0) enqueueFiles(files);
     });
+
+    function setCardStatus(itemId, dotClass, text) {
+      const card = document.getElementById(`qcard_${itemId}`);
+      if (!card) return;
+      const el = card.querySelector('.js-q-status');
+      if (el) el.innerHTML = `<span class="status-dot ${dotClass}"></span>${text}`;
+    }
 
     // 4. BATCH PUBLISHING PROCESSOR
     async function startBulkPublish() {
       if (queuedProducts.length === 0) return;
+
+      // Pre-validate all queued products before uploading
+      for (let i = 0; i < queuedProducts.length; i++) {
+        const item = queuedProducts[i];
+        if (!item.name || !item.name.trim()) {
+          window.adminToast(`Product #${i + 1} is missing a Product Name.`, true);
+          return;
+        }
+        if (isNaN(parseFloat(item.price)) || isNaN(parseFloat(item.mrp))) {
+          window.adminToast(`"${item.name}" needs valid Price and MRP.`, true);
+          return;
+        }
+        if (!item.category_id) {
+          window.adminToast(`"${item.name}" is missing a Category.`, true);
+          return;
+        }
+        if (item.colorCtrl) {
+          const cvCheck = item.colorCtrl.validate();
+          if (!cvCheck.valid) {
+            window.adminToast(`"${item.name}": ${cvCheck.message}`, true);
+            return;
+          }
+        }
+      }
+
       const startBtn = document.getElementById('startBatchBtn');
       startBtn.disabled = true;
 
@@ -456,34 +716,52 @@
         return;
       }
 
-      const defaultStock = parseInt(document.getElementById('defaultStock').value) || 25;
       let successCount = 0;
       let failCount = 0;
 
       for (let i = 0; i < queuedProducts.length; i++) {
         const item = queuedProducts[i];
-        const percent = Math.round(((i) / queuedProducts.length) * 100);
+        const percent = Math.round((i / queuedProducts.length) * 100);
         progressBar.style.width = `${percent}%`;
         progressPercent.textContent = `${percent}%`;
         progressStatus.textContent = `Uploading ${i + 1}/${queuedProducts.length}: "${item.name}"...`;
+        setCardStatus(item.id, 'status-uploading', 'Uploading...');
 
         try {
-          // Upload Image to Supabase Storage
-          const imageUrl = await window.uploadFileToStorage(item.file, 'product-images', 'products');
-          const finalImage = imageUrl || 'images/logo.jpg';
+          // 1. Upload Color Variant photos if present
+          let colorPrep = { toSave: [], defaultImageUrl: null, error: null };
+          if (item.colorCtrl) {
+            colorPrep = await item.colorCtrl.prepareAndUpload((msg) => {
+              progressStatus.textContent = `${i + 1}/${queuedProducts.length} "${item.name}": ${msg}`;
+            });
+            if (colorPrep.error) {
+              console.error('Color upload error:', colorPrep.error);
+              setCardStatus(item.id, 'status-error', 'Color error');
+              failCount++;
+              continue;
+            }
+          }
 
-          const slug = item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') + '-' + Math.floor(1000 + Math.random() * 9000);
+          // 2. Upload Cover Image (or fallback to Default Color photo)
+          let finalImage = colorPrep.defaultImageUrl || 'images/logo.jpg';
+          if (item.file) {
+            const imageUrl = await window.uploadFileToStorage(item.file, 'product-images', 'products');
+            if (imageUrl) finalImage = imageUrl;
+          }
 
-          // Insert product
+          const cleanName = item.name.trim();
+          const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') + '-' + Math.floor(1000 + Math.random() * 9000);
+
+          // 3. Insert product
           const { data: newProd, error: prodErr } = await client
             .from('products')
             .insert([{
-              name: item.name,
+              name: cleanName,
               slug: slug,
-              price: item.price,
-              mrp: item.mrp,
+              price: parseFloat(item.price),
+              mrp: parseFloat(item.mrp),
               category_id: item.category_id,
-              description: `Premium luxury streetwear edition — ${item.name}. 100% heavyweight 240 GSM bio-washed cotton.`,
+              description: (item.description || '').trim() || `Premium quality cloth material — ${cleanName}.`,
               main_image: finalImage,
               status: 'published',
               is_new_arrival: true
@@ -493,32 +771,51 @@
 
           if (prodErr || !newProd) {
             console.error('Batch item error:', prodErr);
+            setCardStatus(item.id, 'status-error', 'Failed');
             failCount++;
             continue;
           }
 
-          // Insert cloth material cut lengths in meters based on category (Suiting cuts vs Standard cuts)
-          const catObj = categoriesList.find(c => c.id === item.category_id);
-          const catName = catObj ? catObj.name.toLowerCase() : '';
-          const isSuit = catName.includes('suit') || catName.includes('blazer') || catName.includes('coat');
+          // 4. Save Color Variants
+          if (item.colorCtrl && colorPrep.toSave.length > 0) {
+            const cRes = await item.colorCtrl.saveToDb(newProd.id, colorPrep.toSave);
+            if (cRes.error) {
+              console.warn('Batch color save warning:', cRes.error);
+            }
+          }
 
-          const cutLengths = isSuit ? ['2.8M', '3.0M', '3.25M', '3.5M', '4.0M', '5.0M'] : ['1.2M', '1.6M', '2.0M', '2.5M', '3.0M'];
-          const variants = cutLengths.map(sz => ({
-            product_id: newProd.id,
-            size: sz,
-            stock_quantity: defaultStock,
-            is_in_stock: true,
-            sku: `CC-${slug.substring(0, 10).toUpperCase()}-${sz}`
-          }));
+          // 5. Upload & Save Additional Gallery Images
+          const galleryFiles = item.galleryCtrl ? item.galleryCtrl.getFiles() : [];
+          if (galleryFiles.length > 0) {
+            const galResults = await window.uploadMultipleFiles(galleryFiles, 'product-images', 'products');
+            const galUrls = galResults.filter(r => r.success && r.url).map(r => r.url);
+            if (galUrls.length > 0) {
+              await window.saveProductGalleryImages(newProd.id, galUrls);
+            }
+          }
+
+          // 6. Save Size Variants & Per-Size Pricing
+          const variants = item.sizesCtrl
+            ? item.sizesCtrl.buildVariantRows(newProd.id, slug, item.stockQty)
+            : ['1.2M', '1.6M', '2.0M', '2.5M', '3.0M'].map(sz => ({
+                product_id: newProd.id,
+                size: sz,
+                stock_quantity: item.stockQty || 25,
+                is_in_stock: true,
+                sku: `CC-${slug.substring(0, 10).toUpperCase()}-${sz}`
+              }));
+
           const { error: vErr } = await client.from('product_variants').insert(variants);
           if (vErr && (vErr.message || '').includes('is_in_stock')) {
             const fallbackVariants = variants.map(({ is_in_stock, ...rest }) => rest);
             await client.from('product_variants').insert(fallbackVariants);
           }
 
+          setCardStatus(item.id, 'status-done', 'Published');
           successCount++;
         } catch(err) {
           console.error(err);
+          setCardStatus(item.id, 'status-error', 'Failed');
           failCount++;
         }
       }
@@ -533,8 +830,11 @@
         if (confirm(`Successfully published ${successCount} products! Go to All Products catalog now?`)) {
           window.location.href = 'all-products.html';
         } else {
-          queuedProducts = [];
-          renderQueue();
+          if (failCount === 0) {
+            queuedProducts = [];
+            document.getElementById('queueItemsList').innerHTML = '';
+            updateQueueUIHeader();
+          }
           progressWrapper.style.display = 'none';
           startBtn.disabled = false;
         }
@@ -542,8 +842,23 @@
     }
 
     document.addEventListener('DOMContentLoaded', function() {
+      if (!batchSizesCtrl && typeof window.createSizesController === 'function') {
+        batchSizesCtrl = window.createSizesController({
+          containerId: 'batchDefaultSizesRoot',
+          getBasePrice: () => parseFloat(document.getElementById('defaultPrice').value)
+        });
+      }
+      if (!batchGalleryCtrl && typeof window.createGalleryController === 'function') {
+        batchGalleryCtrl = window.createGalleryController({
+          containerId: 'batchDefaultGalleryRoot'
+        });
+      }
       loadCategories();
-      document.addEventListener('adminSupabaseReady', loadCategories);
+      loadBatchPresets();
+      document.addEventListener('adminSupabaseReady', function() {
+        loadCategories();
+        loadBatchPresets();
+      });
     });
   </script>
 </body>
