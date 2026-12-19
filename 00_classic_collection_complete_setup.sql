@@ -62,12 +62,19 @@ CREATE TABLE IF NOT EXISTS public.products (
     price NUMERIC(10, 2) NOT NULL,
     mrp NUMERIC(10, 2) NOT NULL,
     main_image TEXT NOT NULL,
+    group_id TEXT,
+    group_name TEXT,
+    color_label TEXT,
     is_featured BOOLEAN DEFAULT FALSE,
     is_new_arrival BOOLEAN DEFAULT TRUE,
     status TEXT DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS idx_products_group_id
+    ON public.products(group_id)
+    WHERE group_id IS NOT NULL;
 
 -- 2.4 PRODUCT VARIANTS (FABRIC CUT LENGTHS / SIZES)
 CREATE TABLE IF NOT EXISTS public.product_variants (

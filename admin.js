@@ -1019,15 +1019,49 @@
       }
     }
 
+    const PANT_LABELS = ['1.2M', '1.3M', '1.4M', '1.5M', '2.0M'];
+    let pantLabelSet = new Set(PANT_LABELS);
+
+    function registerType(entry, t) {
+      if (!entry || !t) return;
+      if (!Array.isArray(entry.types)) entry.types = entry.type ? [entry.type] : [];
+      if (!entry.types.includes(t)) entry.types.push(t);
+    }
+
+    function hasType(entry, t) {
+      if (!entry) return false;
+      if (entry.type === t) return true;
+      return Array.isArray(entry.types) && entry.types.includes(t);
+    }
+
     function applyPresets(presets) {
       (presets || []).forEach(p => {
+        if (p.type === 'pant') pantLabelSet.add(p.size_label);
         if (!sizesState[p.size_label]) {
           sizesState[p.size_label] = {
             status: 'unselected',
             type: p.type,
+            types: [p.type],
             price_override: null,
             manualPrice: false
           };
+        } else {
+          registerType(sizesState[p.size_label], p.type);
+        }
+      });
+      // Always guarantee Pant presets are registered
+      PANT_LABELS.forEach(lbl => {
+        pantLabelSet.add(lbl);
+        if (!sizesState[lbl]) {
+          sizesState[lbl] = {
+            status: 'unselected',
+            type: 'pant',
+            types: ['pant'],
+            price_override: null,
+            manualPrice: false
+          };
+        } else {
+          registerType(sizesState[lbl], 'pant');
         }
       });
       if (pricingMode === 'single-piece') {
@@ -1035,10 +1069,13 @@
       } else if (!userCustomized) {
         Object.keys(sizesState).forEach(label => {
           const item = sizesState[label];
-          const matchPreset = (presets || []).find(p => p.size_label === label);
+          const matchPreset = (presets || []).find(p => p.size_label === label && (mode === 'all' || p.type === mode))
+            || (presets || []).find(p => p.size_label === label);
           const isActivePreset = matchPreset ? matchPreset.is_active : true;
-          if (item.type === 'standard' || item.type === 'suit') {
-            item.status = (isActivePreset && (mode === 'all' || item.type === mode)) ? 'in-stock' : 'unselected';
+          if (mode === 'pant') {
+            item.status = (isActivePreset && pantLabelSet.has(label)) ? 'in-stock' : 'unselected';
+          } else if (item.type === 'standard' || item.type === 'suit' || item.type === 'pant') {
+            item.status = (isActivePreset && (mode === 'all' || hasType(item, mode))) ? 'in-stock' : 'unselected';
           }
         });
       }
@@ -1204,8 +1241,9 @@
       const filtered = keys.filter(label => {
         const item = sizesState[label];
         if (mode === 'all') return true;
-        if (mode === 'standard') return item.type === 'standard' || item.type === 'custom';
-        if (mode === 'suit') return item.type === 'suit' || item.type === 'custom';
+        if (mode === 'pant') return hasType(item, 'pant') || pantLabelSet.has(label) || item.type === 'custom';
+        if (mode === 'standard') return hasType(item, 'standard') || item.type === 'custom';
+        if (mode === 'suit') return hasType(item, 'suit') || item.type === 'custom';
         return true;
       });
 
@@ -1265,6 +1303,7 @@
         </div>
         <div class="size-mode-tabs">
           <button type="button" class="size-mode-btn ${mode === 'standard' ? 'active' : ''}" data-mode="standard">Standard Cuts (1.2M - 2.5M)</button>
+          <button type="button" class="size-mode-btn ${mode === 'pant' ? 'active' : ''}" data-mode="pant">Pant Cuts (1.2M - 2.0M)</button>
           <button type="button" class="size-mode-btn ${mode === 'suit' ? 'active' : ''}" data-mode="suit">Suit &amp; Blazer Cuts (2.8M - 5.0M)</button>
           <button type="button" class="size-mode-btn ${mode === 'all' ? 'active' : ''}" data-mode="all">All / Custom</button>
         </div>
@@ -1442,12 +1481,34 @@
       setMode: (nextMode) => { mode = nextMode; render(); notify(); },
       handleCategoryName: (catName) => {
         const lower = String(catName || '').toLowerCase();
-        mode = lower.includes('suit') ? 'suit' : 'standard';
+        if (lower.includes('pant') || lower.includes('trouser')) {
+          mode = 'pant';
+        } else if (lower.includes('suit') || lower.includes('blazer')) {
+          mode = 'suit';
+        } else {
+          mode = 'standard';
+        }
         if (pricingMode === 'per-meter' && !userCustomized) {
+          PANT_LABELS.forEach(lbl => {
+            pantLabelSet.add(lbl);
+            if (!sizesState[lbl]) {
+              sizesState[lbl] = {
+                status: 'unselected',
+                type: 'pant',
+                types: ['pant'],
+                price_override: null,
+                manualPrice: false
+              };
+            } else {
+              registerType(sizesState[lbl], 'pant');
+            }
+          });
           Object.keys(sizesState).forEach(label => {
             const item = sizesState[label];
-            if (item.type === 'standard' || item.type === 'suit') {
-              item.status = item.type === mode ? 'in-stock' : 'unselected';
+            if (mode === 'pant') {
+              item.status = pantLabelSet.has(label) ? 'in-stock' : 'unselected';
+            } else if (item.type === 'standard' || item.type === 'suit' || item.type === 'pant') {
+              item.status = hasType(item, mode) ? 'in-stock' : 'unselected';
             }
           });
         }
@@ -1883,28 +1944,106 @@
   };
 
   // 9. FABRIC CUT LENGTHS (METERS) PRESETS MANAGEMENT HELPERS
+  const DEFAULT_SIZE_PRESETS = [
+    { type: 'standard', size_label: '1.2M', is_active: true, display_order: 1 },
+    { type: 'standard', size_label: '1.4M', is_active: true, display_order: 2 },
+    { type: 'standard', size_label: '1.6M', is_active: true, display_order: 3 },
+    { type: 'standard', size_label: '1.8M', is_active: true, display_order: 4 },
+    { type: 'standard', size_label: '2.0M', is_active: true, display_order: 5 },
+    { type: 'standard', size_label: '2.25M', is_active: true, display_order: 6 },
+    { type: 'standard', size_label: '2.5M', is_active: true, display_order: 7 },
+    { type: 'suit', size_label: '2.8M', is_active: true, display_order: 8 },
+    { type: 'suit', size_label: '3.0M', is_active: true, display_order: 9 },
+    { type: 'suit', size_label: '3.25M', is_active: true, display_order: 10 },
+    { type: 'suit', size_label: '3.5M', is_active: true, display_order: 11 },
+    { type: 'suit', size_label: '4.0M', is_active: true, display_order: 12 },
+    { type: 'suit', size_label: '5.0M', is_active: true, display_order: 13 },
+    { type: 'pant', size_label: '1.2M', is_active: true, display_order: 101 },
+    { type: 'pant', size_label: '1.3M', is_active: true, display_order: 102 },
+    { type: 'pant', size_label: '1.4M', is_active: true, display_order: 103 },
+    { type: 'pant', size_label: '1.5M', is_active: true, display_order: 104 },
+    { type: 'pant', size_label: '2.0M', is_active: true, display_order: 105 }
+  ];
+
+  // 9B. LINKED PRODUCT COLOR GROUP HELPERS
+  window.generateProductGroupId = function(baseName) {
+    const clean = String(baseName || 'group')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)+/g, '')
+      .substring(0, 28) || 'group';
+    return `grp-${clean}-${Date.now().toString(36)}`;
+  };
+
+  window.getAdminProductGroups = function(products) {
+    const map = {};
+    (products || []).forEach(p => {
+      if (!p || !p.group_id) return;
+      if (!map[p.group_id]) {
+        map[p.group_id] = {
+          group_id: p.group_id,
+          group_name: p.group_name || p.name || 'Color Group',
+          cover_image: p.main_image || 'images/logo.jpg',
+          count: 0,
+          products: []
+        };
+      }
+      map[p.group_id].count += 1;
+      map[p.group_id].products.push(p);
+      if (!map[p.group_id].group_name && p.group_name) {
+        map[p.group_id].group_name = p.group_name;
+      }
+    });
+    return Object.values(map).sort((a, b) => b.count - a.count);
+  };
+
+  window.linkAdminProductsToGroup = async function(productIds, groupId, groupName) {
+    const client = window.urSbClient || window.adminSupabase || createAdminSupabaseClient();
+    if (!client) return { error: { message: 'Supabase client unavailable' } };
+    const ids = Array.isArray(productIds) ? productIds.filter(Boolean) : [];
+    if (ids.length === 0) return { error: { message: 'No products selected.' } };
+    try {
+      const targetGroupId = (groupId || '').trim() || window.generateProductGroupId(groupName);
+      const { data, error } = await client
+        .from('products')
+        .update({
+          group_id: targetGroupId,
+          group_name: (groupName || '').trim() || null,
+          updated_at: new Date().toISOString()
+        })
+        .in('id', ids)
+        .select('id, name, group_id, group_name');
+      return { data, group_id: targetGroupId, error };
+    } catch (err) {
+      console.error('linkAdminProductsToGroup error:', err);
+      return { error: err };
+    }
+  };
+
+  window.unlinkAdminProductFromGroup = async function(productId) {
+    const client = window.urSbClient || window.adminSupabase || createAdminSupabaseClient();
+    if (!client) return { error: { message: 'Supabase client unavailable' } };
+    try {
+      const { data, error } = await client
+        .from('products')
+        .update({
+          group_id: null,
+          group_name: null,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', productId)
+        .select('id');
+      return { data, error };
+    } catch (err) {
+      console.error('unlinkAdminProductFromGroup error:', err);
+      return { error: err };
+    }
+  };
+
   window.fetchAdminSizePresets = async function() {
     const client = window.urSbClient || window.adminSupabase || createAdminSupabaseClient();
     if (!client) {
-      // Fallback defaults for cloth material cut lengths (in meters)
-      return {
-        data: [
-          { type: 'standard', size_label: '1.2M', is_active: true, display_order: 1 },
-          { type: 'standard', size_label: '1.4M', is_active: true, display_order: 2 },
-          { type: 'standard', size_label: '1.6M', is_active: true, display_order: 3 },
-          { type: 'standard', size_label: '1.8M', is_active: true, display_order: 4 },
-          { type: 'standard', size_label: '2.0M', is_active: true, display_order: 5 },
-          { type: 'standard', size_label: '2.25M', is_active: true, display_order: 6 },
-          { type: 'standard', size_label: '2.5M', is_active: true, display_order: 7 },
-          { type: 'suit', size_label: '2.8M', is_active: true, display_order: 8 },
-          { type: 'suit', size_label: '3.0M', is_active: true, display_order: 9 },
-          { type: 'suit', size_label: '3.25M', is_active: true, display_order: 10 },
-          { type: 'suit', size_label: '3.5M', is_active: true, display_order: 11 },
-          { type: 'suit', size_label: '4.0M', is_active: true, display_order: 12 },
-          { type: 'suit', size_label: '5.0M', is_active: true, display_order: 13 }
-        ],
-        error: null
-      };
+      return { data: DEFAULT_SIZE_PRESETS.map(p => ({ ...p })), error: null };
     }
     try {
       const { data, error } = await client
@@ -1912,30 +2051,17 @@
         .select('*')
         .order('display_order', { ascending: true });
       if (!error && data && data.length > 0) {
-        return { data, error: null };
+        const merged = [...data];
+        DEFAULT_SIZE_PRESETS.filter(dp => dp.type === 'pant').forEach(dp => {
+          const exists = merged.some(m => m.type === 'pant' && m.size_label === dp.size_label);
+          if (!exists) merged.push({ ...dp, id: `local-pant-${dp.size_label}` });
+        });
+        return { data: merged, error: null };
       }
-      // Return cloth material cut length defaults if table empty or not present
-      return {
-        data: [
-          { type: 'standard', size_label: '1.2M', is_active: true, display_order: 1 },
-          { type: 'standard', size_label: '1.4M', is_active: true, display_order: 2 },
-          { type: 'standard', size_label: '1.6M', is_active: true, display_order: 3 },
-          { type: 'standard', size_label: '1.8M', is_active: true, display_order: 4 },
-          { type: 'standard', size_label: '2.0M', is_active: true, display_order: 5 },
-          { type: 'standard', size_label: '2.25M', is_active: true, display_order: 6 },
-          { type: 'standard', size_label: '2.5M', is_active: true, display_order: 7 },
-          { type: 'suit', size_label: '2.8M', is_active: true, display_order: 8 },
-          { type: 'suit', size_label: '3.0M', is_active: true, display_order: 9 },
-          { type: 'suit', size_label: '3.25M', is_active: true, display_order: 10 },
-          { type: 'suit', size_label: '3.5M', is_active: true, display_order: 11 },
-          { type: 'suit', size_label: '4.0M', is_active: true, display_order: 12 },
-          { type: 'suit', size_label: '5.0M', is_active: true, display_order: 13 }
-        ],
-        error: null
-      };
+      return { data: DEFAULT_SIZE_PRESETS.map(p => ({ ...p })), error: null };
     } catch (err) {
       console.error('fetchAdminSizePresets error:', err);
-      return { data: [], error: err };
+      return { data: DEFAULT_SIZE_PRESETS.map(p => ({ ...p })), error: err };
     }
   };
 

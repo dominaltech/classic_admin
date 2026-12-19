@@ -43,7 +43,7 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 CREATE TABLE IF NOT EXISTS public.size_presets (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    type TEXT NOT NULL CHECK (type IN ('standard', 'suit', 'custom', 'alpha', 'numeric')),
+    type TEXT NOT NULL CHECK (type IN ('standard', 'pant', 'suit', 'custom', 'alpha', 'numeric')),
     size_label TEXT NOT NULL,
     display_order INT DEFAULT 0,
     is_active BOOLEAN DEFAULT TRUE,
@@ -62,6 +62,16 @@ VALUES
     ('standard', '2.0M', 5, TRUE),
     ('standard', '2.25M', 6, TRUE),
     ('standard', '2.5M', 7, TRUE)
+ON CONFLICT (type, size_label) DO NOTHING;
+
+-- Seed Dedicated Pant Cut Lengths (1.2M, 1.3M, 1.4M, 1.5M, 2.0M)
+INSERT INTO public.size_presets (type, size_label, display_order, is_active)
+VALUES
+    ('pant', '1.2M', 101, TRUE),
+    ('pant', '1.3M', 102, TRUE),
+    ('pant', '1.4M', 103, TRUE),
+    ('pant', '1.5M', 104, TRUE),
+    ('pant', '2.0M', 105, TRUE)
 ON CONFLICT (type, size_label) DO NOTHING;
 
 -- Seed Suit & Blazer Cut Lengths (2.8M - 5.0M)

@@ -75,9 +75,21 @@
         <h2 style="font-family: var(--font-heading); font-size: 1.5rem; font-weight: 800;">INVENTORY CATALOG & GALLERY MANAGEMENT</h2>
         <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">Manage single product details, sizes & stock availability, main images, and multi-image sliders.</p>
       </div>
-      <div style="display: flex; gap: 10px;">
+      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <button type="button" class="btn-admin" style="background: #20110A; border-color: #d4af37;" onclick="openGroupModal()">Link Colors as Group</button>
         <a href="bulk-upload.html" class="btn-admin" style="background: var(--accent-red);"> BULK UPLOAD</a>
         <a href="add-product.html" class="btn-admin btn-admin-success">+ ADD PRODUCT</a>
+      </div>
+    </div>
+
+    <!-- MULTI-SELECT GROUP ACTION BAR -->
+    <div id="groupSelectionBar" style="display:none; background:#FAF5EE; border:1.5px solid #d4af37; border-radius:var(--radius-sm); padding:12px 16px; margin-bottom:16px; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+      <div style="font-size:0.86rem; font-weight:800; color:#20110A;">
+        <span id="selectedGroupCount">0</span> product(s) selected for color grouping
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn-admin" style="padding:7px 14px; font-size:0.78rem; background:#20110A;" onclick="openGroupModal()">Link Selected Into Group</button>
+        <button type="button" class="btn-admin" style="padding:7px 12px; font-size:0.75rem; background:#666;" onclick="clearSelectedForGroup()">Clear Selection</button>
       </div>
     </div>
 
@@ -85,8 +97,9 @@
       <table class="admin-table">
         <thead>
           <tr>
+            <th style="width:36px;"><input type="checkbox" id="selectAllProductsChk" onchange="toggleSelectAllProducts(this.checked)" title="Select all"></th>
             <th>Cover Image</th>
-            <th>Title</th>
+            <th>Title &amp; Color Group</th>
             <th>Price (₹)</th>
             <th>MRP (₹)</th>
             <th>Gallery Shots</th>
@@ -95,11 +108,41 @@
           </tr>
         </thead>
         <tbody id="inventoryBody">
-          <tr><td colspan="7" style="text-align: center; color: #999; padding:40px;">Loading products and inventory...</td></tr>
+          <tr><td colspan="8" style="text-align: center; color: #999; padding:40px;">Loading products and inventory...</td></tr>
         </tbody>
       </table>
     </div>
   </main>
+
+  <!-- LINK / GROUP COLORS MODAL -->
+  <div class="modal-overlay" id="groupLinkModal" onclick="closeGroupModal(event)">
+    <div class="modal-card" style="max-width:560px;" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom:1px solid var(--border-light); padding-bottom:10px;">
+        <h3 style="font-family:var(--font-heading); font-size:1.15rem; font-weight:800;">LINK PRODUCTS AS ONE COLOR GROUP</h3>
+        <button type="button" onclick="closeGroupModal()" class="modal-close-btn" style="background:none; border:none; font-size:1.25rem; cursor:pointer; font-weight:700;">×</button>
+      </div>
+      <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:14px;">
+        Grouped products appear as <strong>only 1 card</strong> on the Home &amp; Shop pages, and show as clickable <strong>exact-image boxes</strong> on the product page. Each product keeps its own angle gallery images.
+      </p>
+      <div id="groupModalSelectedPreview" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; padding:10px; background:#FAF5EE; border:1px solid #e4d8c8; border-radius:6px; min-height:58px; align-items:center;"></div>
+      <form id="groupLinkForm" onsubmit="submitGroupLinkForm(event)">
+        <div class="form-group">
+          <label>Target Group</label>
+          <select id="groupModalExistingSelect" class="form-control" onchange="handleGroupModalSelectChange(this.value)">
+            <option value="">+ Create New Color Group</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Group Name (Shown above image boxes on product page) *</label>
+          <input type="text" id="groupModalNameInput" class="form-control" placeholder="e.g. Aamdar Khadi Shirting" required>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:18px;">
+          <button type="button" class="btn-admin" style="flex:1; background:#666;" onclick="closeGroupModal()">CANCEL</button>
+          <button type="submit" id="saveGroupLinkBtn" class="btn-admin btn-admin-success" style="flex:2;">SAVE COLOR GROUP</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- EDIT PRODUCT & GALLERY MODAL (#editModal) -->
   <div class="modal-overlay" id="editModal" onclick="closeEditModal(event)">
@@ -148,6 +191,32 @@
         <div class="form-group">
           <label>Description</label>
           <textarea id="editProdDesc" rows="3" class="form-control"></textarea>
+        </div>
+
+        <!-- LINKED COLOR GROUP (EXACT IMAGE BOXES) -->
+        <div class="form-group" style="background:#FAF5EE; border:1.5px solid #d4af37; padding:14px; border-radius:4px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <label style="margin:0; font-weight:800; color:#20110A;">Linked Color Group (Exact Image Boxes)</label>
+            <button type="button" id="editUnlinkGroupBtn" class="btn-admin btn-admin-danger" style="display:none; padding:3px 9px; font-size:0.7rem;" onclick="unlinkEditProductGroup()">Unlink from Group</button>
+          </div>
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:12px;">
+            <div>
+              <label style="font-size:0.72rem; color:var(--text-muted);">Link to Existing Group / Create New</label>
+              <select id="editProdGroupSelect" class="form-control" onchange="handleEditGroupSelectChange(this.value)">
+                <option value="">Not Grouped (Individual Product)</option>
+                <option value="__new__">+ Create New Group</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:0.72rem; color:var(--text-muted);">Group Name</label>
+              <input type="text" id="editProdGroupName" class="form-control" placeholder="e.g. Aamdar Khadi Shirting">
+            </div>
+            <div>
+              <label style="font-size:0.72rem; color:var(--text-muted);">Color / Shade Label</label>
+              <input type="text" id="editProdColorLabel" class="form-control" placeholder="e.g. White, Sky Blue">
+            </div>
+          </div>
+          <input type="hidden" id="editProdGroupId" value="">
         </div>
 
         <!-- FABRIC CUT LENGTHS / SINGLE PIECE PRICING & STOCK AVAILABILITY SELECTOR -->
@@ -328,11 +397,182 @@
 
   <script>
     let allProducts = [];
+    let selectedProductIds = new Set();
     let currentEditGallery = [];
     let editStagedNewFiles = [];
     let adminCategories = [];
     let editSizesCtrl = null;
     let editColorController = null;
+
+    function escHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function updateGroupSelectionUI() {
+      const bar = document.getElementById('groupSelectionBar');
+      const cnt = document.getElementById('selectedGroupCount');
+      if (cnt) cnt.textContent = selectedProductIds.size;
+      if (bar) bar.style.display = selectedProductIds.size > 0 ? 'flex' : 'none';
+    }
+
+    function toggleProductSelection(id, checked) {
+      if (checked) selectedProductIds.add(id);
+      else selectedProductIds.delete(id);
+      updateGroupSelectionUI();
+    }
+
+    function toggleSelectAllProducts(checked) {
+      selectedProductIds.clear();
+      if (checked) {
+        allProducts.forEach(p => selectedProductIds.add(p.id));
+      }
+      document.querySelectorAll('.js-prod-select-chk').forEach(chk => {
+        chk.checked = checked;
+      });
+      updateGroupSelectionUI();
+    }
+
+    function clearSelectedForGroup() {
+      selectedProductIds.clear();
+      const master = document.getElementById('selectAllProductsChk');
+      if (master) master.checked = false;
+      document.querySelectorAll('.js-prod-select-chk').forEach(chk => { chk.checked = false; });
+      updateGroupSelectionUI();
+    }
+
+    function openGroupModal() {
+      if (selectedProductIds.size === 0) {
+        window.adminToast('Select 2 or more product checkboxes in the table first to link them into a color group.', true);
+        return;
+      }
+      const preview = document.getElementById('groupModalSelectedPreview');
+      const chosen = allProducts.filter(p => selectedProductIds.has(p.id));
+      preview.innerHTML = chosen.map(p => `
+        <div style="display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #d4af37;border-radius:5px;padding:4px 8px;">
+          <img src="${escHtml(p.main_image || 'images/logo.jpg')}" alt="" style="width:30px;height:36px;object-fit:cover;border-radius:3px;">
+          <span style="font-size:0.75rem;font-weight:700;max-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(p.color_label || p.name)}</span>
+        </div>
+      `).join('');
+
+      const groups = window.getAdminProductGroups ? window.getAdminProductGroups(allProducts) : [];
+      const sel = document.getElementById('groupModalExistingSelect');
+      sel.innerHTML = '<option value="">+ Create New Color Group</option>' +
+        groups.map(g => `<option value="${escHtml(g.group_id)}">${escHtml(g.group_name)} (${g.count} items)</option>`).join('');
+
+      const nameInput = document.getElementById('groupModalNameInput');
+      const existingGroupInSelection = chosen.find(p => p.group_id);
+      if (existingGroupInSelection) {
+        sel.value = existingGroupInSelection.group_id;
+        nameInput.value = existingGroupInSelection.group_name || existingGroupInSelection.name || '';
+      } else {
+        sel.value = '';
+        nameInput.value = chosen[0] ? (chosen[0].name || '') : '';
+      }
+
+      document.getElementById('groupLinkModal').classList.add('active');
+    }
+
+    function closeGroupModal(e) {
+      if (e && e.target !== e.currentTarget && !e.target.classList.contains('modal-close-btn')) return;
+      document.getElementById('groupLinkModal').classList.remove('active');
+    }
+
+    function handleGroupModalSelectChange(groupId) {
+      if (!groupId) return;
+      const groups = window.getAdminProductGroups ? window.getAdminProductGroups(allProducts) : [];
+      const found = groups.find(g => g.group_id === groupId);
+      if (found) document.getElementById('groupModalNameInput').value = found.group_name || '';
+    }
+
+    async function submitGroupLinkForm(e) {
+      e.preventDefault();
+      const ids = Array.from(selectedProductIds);
+      if (ids.length === 0) return;
+      const groupId = document.getElementById('groupModalExistingSelect').value || '';
+      const groupName = document.getElementById('groupModalNameInput').value.trim();
+      const btn = document.getElementById('saveGroupLinkBtn');
+      btn.disabled = true;
+      btn.textContent = 'LINKING...';
+
+      const { error } = await window.linkAdminProductsToGroup(ids, groupId, groupName);
+      btn.disabled = false;
+      btn.textContent = 'SAVE COLOR GROUP';
+
+      if (error) {
+        window.adminToast('Error linking group: ' + (error.message || 'Run SQL migration 19_pant_sizes_and_product_groups.sql first.'), true);
+        return;
+      }
+      window.adminToast(`Linked ${ids.length} product(s) into "${groupName}"!`);
+      closeGroupModal();
+      clearSelectedForGroup();
+      loadInventory();
+    }
+
+    async function quickUnlinkGroup(productId) {
+      if (!confirm('Remove this product from its color group?')) return;
+      const { error } = await window.unlinkAdminProductFromGroup(productId);
+      if (error) {
+        window.adminToast('Error unlinking: ' + (error.message || error), true);
+        return;
+      }
+      window.adminToast('Product unlinked from color group.');
+      loadInventory();
+    }
+
+    function populateEditGroupSelect(currentProd) {
+      const sel = document.getElementById('editProdGroupSelect');
+      const nameEl = document.getElementById('editProdGroupName');
+      const idEl = document.getElementById('editProdGroupId');
+      const lblEl = document.getElementById('editProdColorLabel');
+      const unlinkBtn = document.getElementById('editUnlinkGroupBtn');
+      if (!sel) return;
+
+      const groups = window.getAdminProductGroups ? window.getAdminProductGroups(allProducts) : [];
+      sel.innerHTML = '<option value="">Not Grouped (Individual Product)</option>' +
+        '<option value="__new__">+ Create New Group</option>' +
+        groups.map(g => `<option value="${escHtml(g.group_id)}">${escHtml(g.group_name)} (${g.count} items)</option>`).join('');
+
+      if (currentProd && currentProd.group_id) {
+        sel.value = currentProd.group_id;
+        idEl.value = currentProd.group_id;
+        nameEl.value = currentProd.group_name || '';
+        unlinkBtn.style.display = 'inline-flex';
+      } else {
+        sel.value = '';
+        idEl.value = '';
+        nameEl.value = '';
+        unlinkBtn.style.display = 'none';
+      }
+      lblEl.value = (currentProd && currentProd.color_label) || '';
+    }
+
+    function handleEditGroupSelectChange(val) {
+      const nameEl = document.getElementById('editProdGroupName');
+      const idEl = document.getElementById('editProdGroupId');
+      const unlinkBtn = document.getElementById('editUnlinkGroupBtn');
+      if (!val) {
+        idEl.value = '';
+        nameEl.value = '';
+        unlinkBtn.style.display = 'none';
+      } else if (val === '__new__') {
+        idEl.value = '__new__';
+        if (!nameEl.value) nameEl.value = document.getElementById('editProdName').value.trim();
+        unlinkBtn.style.display = 'none';
+      } else {
+        idEl.value = val;
+        const groups = window.getAdminProductGroups ? window.getAdminProductGroups(allProducts) : [];
+        const found = groups.find(g => g.group_id === val);
+        if (found) nameEl.value = found.group_name || '';
+        unlinkBtn.style.display = 'inline-flex';
+      }
+    }
+
+    function unlinkEditProductGroup() {
+      document.getElementById('editProdGroupSelect').value = '';
+      document.getElementById('editProdGroupId').value = '';
+      document.getElementById('editProdGroupName').value = '';
+      document.getElementById('editUnlinkGroupBtn').style.display = 'none';
+    }
 
     function openDrawer() { document.getElementById('adminDrawer').classList.add('active'); }
     function closeDrawer(e) { if(e) e.stopPropagation(); document.getElementById('adminDrawer').classList.remove('active'); }
@@ -357,24 +597,42 @@
           ensureEditCategoriesLoaded()
         ]);
         if (error || !prods || prods.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #999; padding: 40px;">No products found in catalog.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #999; padding: 40px;">No products found in catalog.</td></tr>';
           return;
         }
 
         allProducts = prods;
+        const groupCounts = {};
+        prods.forEach(item => {
+          if (item.group_id) groupCounts[item.group_id] = (groupCounts[item.group_id] || 0) + 1;
+        });
+
         tbody.innerHTML = prods.map(p => {
           const colors = Array.isArray(p.product_colors) ? p.product_colors : [];
           const colorPreviewHtml = colors.length > 0
             ? `<div class="admin-color-dots-preview" style="margin-top:4px;" title="${colors.map(c => c.color_name).join(', ')}">${colors.map(c => `<span class="admin-color-dot-pill" style="background:${c.color_hex || '#111'};"></span>`).join('')}<span style="font-size:0.7rem;color:#666;font-weight:700;">${colors.length} color(s)</span></div>`
             : '';
+          const groupBadgeHtml = p.group_id
+            ? `<div style="margin-top:5px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span style="background:#FAF5EE; border:1px solid #d4af37; color:#20110A; padding:2px 7px; border-radius:4px; font-size:0.68rem; font-weight:800;">
+                  GROUP: ${escHtml(p.group_name || p.group_id)} (${groupCounts[p.group_id] || 1})
+                </span>
+                ${p.color_label ? `<span style="font-size:0.68rem;color:#555;font-weight:700;">Label: ${escHtml(p.color_label)}</span>` : ''}
+                <button type="button" onclick="quickUnlinkGroup('${p.id}')" style="background:none;border:none;color:#b71c1c;font-size:0.68rem;font-weight:800;cursor:pointer;text-decoration:underline;padding:0;">Unlink</button>
+              </div>`
+            : '';
           return `
           <tr>
+            <td>
+              <input type="checkbox" class="js-prod-select-chk" ${selectedProductIds.has(p.id) ? 'checked' : ''} onchange="toggleProductSelection('${p.id}', this.checked)">
+            </td>
             <td>
               <img src="${p.main_image || 'images/logo.jpg'}" alt="${p.name}" style="width: 50px; height: 65px; object-fit: cover; border-radius: 4px; border: 1px solid #e0e0e0;">
             </td>
             <td>
               <strong>${p.name}</strong>
               <div style="font-size: 0.75rem; color: #888;">${p.slug || ''}</div>
+              ${groupBadgeHtml}
               ${colorPreviewHtml}
             </td>
             <td><strong>₹${p.price}</strong></td>
@@ -414,6 +672,7 @@
       if (document.getElementById('editProdCategory')) {
         document.getElementById('editProdCategory').value = p.category_id || '';
       }
+      populateEditGroupSelect(p);
       document.getElementById('editCurrentMainImg').src = p.main_image || 'images/logo.jpg';
       document.getElementById('editProdImgFile').value = '';
       document.getElementById('editNewGalleryFiles').value = '';
@@ -584,6 +843,22 @@
         let updatePayload = { name, price, mrp, status, description, updated_at: new Date().toISOString() };
         if (category_id) updatePayload.category_id = category_id;
 
+        // Linked Color Group fields
+        const editGrpIdRaw = document.getElementById('editProdGroupId') ? document.getElementById('editProdGroupId').value : '';
+        const editGrpName = document.getElementById('editProdGroupName') ? document.getElementById('editProdGroupName').value.trim() : '';
+        const editColorLbl = document.getElementById('editProdColorLabel') ? document.getElementById('editProdColorLabel').value.trim() : '';
+        if (editGrpIdRaw === '__new__') {
+          updatePayload.group_id = window.generateProductGroupId(editGrpName || name);
+          updatePayload.group_name = editGrpName || name;
+        } else if (editGrpIdRaw) {
+          updatePayload.group_id = editGrpIdRaw;
+          updatePayload.group_name = editGrpName || null;
+        } else {
+          updatePayload.group_id = null;
+          updatePayload.group_name = null;
+        }
+        updatePayload.color_label = editColorLbl || null;
+
         // 1. Upload new cover image if provided, or auto-fill if cover was placeholder
         if (fileInput.files && fileInput.files.length > 0) {
           const uploadedUrl = await window.uploadFileToStorage(fileInput.files[0], 'product-images', 'products');
@@ -600,7 +875,14 @@
           return;
         }
 
-        const { error: updateError } = await client.from('products').update(updatePayload).eq('id', id);
+        let { error: updateError } = await client.from('products').update(updatePayload).eq('id', id);
+        if (updateError && /group_id|group_name|color_label/i.test(updateError.message || '')) {
+          delete updatePayload.group_id;
+          delete updatePayload.group_name;
+          delete updatePayload.color_label;
+          const retryUpd = await client.from('products').update(updatePayload).eq('id', id);
+          updateError = retryUpd.error;
+        }
         if (updateError) {
           window.adminToast('Error updating product: ' + updateError.message, true);
           saveBtn.disabled = false;

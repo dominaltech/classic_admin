@@ -156,6 +156,34 @@
           <div id="batchDefaultGalleryRoot"></div>
         </div>
       </div>
+
+      <!-- LINKED COLOR GROUP OPTION -->
+      <div style="margin-top:16px; background:#FAF5EE; border:1.5px solid #d4af37; border-radius:var(--radius-sm); padding:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:800; font-size:0.88rem; color:#20110A; margin:0;">
+            <input type="checkbox" id="linkBatchAsGroup" checked style="width:18px; height:18px;" onchange="toggleBatchGroupOptions()">
+            <span>Link all queued images as ONE Color Group</span>
+          </label>
+          <span id="batchGroupSummaryBadge" style="font-size:0.72rem; font-weight:800; background:#20110A; color:#FAF5EE; padding:3px 9px; border-radius:12px;">
+            Shows as 1 Card + Image Boxes
+          </span>
+        </div>
+        <p style="font-size:0.75rem; color:#5a4636; margin:6px 0 10px 28px;">
+          Each uploaded photo stays its own product (with its own extra angle gallery images), but the Homepage &amp; Shop show <strong>only 1 card</strong>, and the Product page shows all sibling photos as clickable image boxes.
+        </p>
+        <div id="batchGroupOptionsRow" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-left:0;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label style="font-size:0.72rem; font-weight:800;">Add to Existing Group (Optional)</label>
+            <select id="batchExistingGroupSelect" class="form-control" style="padding:7px 10px;" onchange="handleBatchExistingGroupChange(this.value)">
+              <option value="">+ Create New Color Group for this batch</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label style="font-size:0.72rem; font-weight:800;">Group Name (Shown on Product Page)</label>
+            <input type="text" id="batchGroupName" class="form-control" placeholder="e.g. Aamdar Khadi Shirting (or uses Default Name)" style="padding:7px 10px;">
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- 3. QUEUED PRODUCTS REVIEW TABLE -->
@@ -311,8 +339,41 @@
     let categoriesList = [];
     let masterSizePresets = [];
     let queuedProducts = [];
+    let existingGroupsList = [];
     let batchSizesCtrl = null;
     let batchGalleryCtrl = null;
+
+    function toggleBatchGroupOptions() {
+      const checked = document.getElementById('linkBatchAsGroup').checked;
+      const row = document.getElementById('batchGroupOptionsRow');
+      const badge = document.getElementById('batchGroupSummaryBadge');
+      if (row) row.style.display = checked ? 'grid' : 'none';
+      if (badge) {
+        badge.textContent = checked
+          ? (queuedProducts.length > 0 ? `${queuedProducts.length} Images → 1 Card + Image Boxes` : 'Shows as 1 Card + Image Boxes')
+          : 'Upload as Separate Products';
+        badge.style.background = checked ? '#20110A' : '#666';
+      }
+    }
+
+    function handleBatchExistingGroupChange(groupId) {
+      const nameInput = document.getElementById('batchGroupName');
+      if (!nameInput) return;
+      if (!groupId) return;
+      const found = existingGroupsList.find(g => g.group_id === groupId);
+      if (found) nameInput.value = found.group_name || '';
+    }
+
+    async function loadExistingProductGroups() {
+      const sel = document.getElementById('batchExistingGroupSelect');
+      if (!sel || typeof window.fetchAdminProducts !== 'function') return;
+      const { data: prods } = await window.fetchAdminProducts();
+      existingGroupsList = window.getAdminProductGroups ? window.getAdminProductGroups(prods || []) : [];
+      const prev = sel.value;
+      sel.innerHTML = '<option value="">+ Create New Color Group for this batch</option>' +
+        existingGroupsList.map(g => `<option value="${escAttr(g.group_id)}">${escAttr(g.group_name)} (${g.count} items)</option>`).join('');
+      if (prev) sel.value = prev;
+    }
 
     function escAttr(str) {
       return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -385,6 +446,7 @@
           previewUrl: URL.createObjectURL(file),
           autoName: autoName,
           name: defaultName || autoName,
+          color_label: autoName,
           nameManuallyEdited: false,
           category_id: defaultCat,
           price: isNaN(defaultP) ? 999 : defaultP,
@@ -431,6 +493,10 @@
             <div class="form-group" style="margin-bottom:0; grid-column: 1 / -1;">
               <label style="font-size:0.7rem;">Product Name *</label>
               <input type="text" class="form-control js-q-name" value="${escAttr(item.name)}" placeholder="Enter product name" style="padding:7px 10px; font-weight:700;">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size:0.7rem;">Color / Shade Label (for Group Box)</label>
+              <input type="text" class="form-control js-q-color-label" value="${escAttr(item.color_label || '')}" placeholder="e.g. White, Navy Blue, Maroon" style="padding:7px 10px;">
             </div>
             <div class="form-group" style="margin-bottom:0;">
               <label style="font-size:0.7rem;">Category *</label>
@@ -526,6 +592,10 @@
         const preview = card.querySelector('.js-q-title-preview');
         if (preview) preview.textContent = (item.name || '').trim() || item.autoName || 'Untitled Product';
       });
+      const colorLblInput = card.querySelector('.js-q-color-label');
+      if (colorLblInput) {
+        colorLblInput.addEventListener('input', (e) => { item.color_label = e.target.value; });
+      }
       card.querySelector('.js-q-category').addEventListener('change', (e) => {
         item.category_id = e.target.value;
         const catObj = categoriesList.find(c => c.id === item.category_id);
@@ -552,6 +622,7 @@
         const idxEl = card && card.querySelector('.js-q-index');
         if (idxEl) idxEl.textContent = `#${idx + 1}`;
       });
+      toggleBatchGroupOptions();
     }
 
     function handleBulkFilesSelected(input) {
@@ -776,6 +847,17 @@
       let successCount = 0;
       let failCount = 0;
 
+      // Determine shared group_id if "Link all queued images as ONE Color Group" is enabled
+      const shouldGroup = document.getElementById('linkBatchAsGroup') && document.getElementById('linkBatchAsGroup').checked;
+      const existingGroupId = (document.getElementById('batchExistingGroupSelect') && document.getElementById('batchExistingGroupSelect').value) || '';
+      const rawGroupName = (document.getElementById('batchGroupName') && document.getElementById('batchGroupName').value.trim())
+        || (document.getElementById('defaultName') && document.getElementById('defaultName').value.trim())
+        || (queuedProducts[0] ? queuedProducts[0].name.trim() : 'Color Group');
+      const batchGroupId = shouldGroup && (queuedProducts.length > 1 || existingGroupId)
+        ? (existingGroupId || window.generateProductGroupId(rawGroupName))
+        : null;
+      const batchGroupName = batchGroupId ? rawGroupName : null;
+
       for (let i = 0; i < queuedProducts.length; i++) {
         const item = queuedProducts[i];
         const percent = Math.round((i / queuedProducts.length) * 100);
@@ -809,22 +891,40 @@
           const cleanName = item.name.trim();
           const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') + '-' + Math.floor(1000 + Math.random() * 9000);
 
-          // 3. Insert product
-          const { data: newProd, error: prodErr } = await client
+          // 3. Insert product (graceful fallback if group columns not yet migrated)
+          const insertPayload = {
+            name: cleanName,
+            slug: slug,
+            price: parseFloat(item.price),
+            mrp: parseFloat(item.mrp),
+            category_id: item.category_id,
+            description: (item.description || '').trim() || `Premium quality cloth material — ${cleanName}.`,
+            main_image: finalImage,
+            status: 'published',
+            is_new_arrival: true
+          };
+          if (batchGroupId) {
+            insertPayload.group_id = batchGroupId;
+            insertPayload.group_name = batchGroupName;
+          }
+          if (item.color_label && item.color_label.trim()) {
+            insertPayload.color_label = item.color_label.trim();
+          }
+
+          let { data: newProd, error: prodErr } = await client
             .from('products')
-            .insert([{
-              name: cleanName,
-              slug: slug,
-              price: parseFloat(item.price),
-              mrp: parseFloat(item.mrp),
-              category_id: item.category_id,
-              description: (item.description || '').trim() || `Premium quality cloth material — ${cleanName}.`,
-              main_image: finalImage,
-              status: 'published',
-              is_new_arrival: true
-            }])
+            .insert([insertPayload])
             .select()
             .single();
+
+          if (prodErr && /group_id|group_name|color_label/i.test(prodErr.message || '')) {
+            delete insertPayload.group_id;
+            delete insertPayload.group_name;
+            delete insertPayload.color_label;
+            const retryRes = await client.from('products').insert([insertPayload]).select().single();
+            newProd = retryRes.data;
+            prodErr = retryRes.error;
+          }
 
           if (prodErr || !newProd) {
             console.error('Batch item error:', prodErr);
@@ -912,9 +1012,11 @@
       }
       loadCategories();
       loadBatchPresets();
+      loadExistingProductGroups();
       document.addEventListener('adminSupabaseReady', function() {
         loadCategories();
         loadBatchPresets();
+        loadExistingProductGroups();
       });
     });
   </script>

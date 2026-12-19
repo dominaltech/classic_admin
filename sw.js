@@ -1,5 +1,5 @@
-// CLASSIC COLLECTION SOLAPUR ADMIN SERVICE WORKER (V10 - REEL VIDEO MANAGER)
-const CACHE_NAME = 'classic-admin-v10';
+// CLASSIC COLLECTION SOLAPUR ADMIN SERVICE WORKER (V11 - PANT SIZES & COLOR GROUPS)
+const CACHE_NAME = 'classic-admin-v11';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

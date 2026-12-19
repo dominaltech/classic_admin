@@ -73,6 +73,26 @@
         </form>
       </div>
 
+      <!-- 1B. PANT CUT LENGTHS CARD -->
+      <div class="stat-card" style="padding:24px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+          <div>
+            <h2 style="font-size:1.1rem; font-weight:900;">Pant Cuts (Trousers / Bottoms)</h2>
+            <p style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">Dedicated pant cut lengths: 1.2M, 1.3M, 1.4M, 1.5M, 2.0M</p>
+          </div>
+          <span class="status-badge badge-placed" id="pantCount">5 Active</span>
+        </div>
+
+        <div id="pantSizesGrid" class="size-box-grid" style="margin-bottom:20px;">
+          <div style="color:#999; font-size:0.85rem;">Loading pant cuts...</div>
+        </div>
+
+        <form onsubmit="handleAddPreset(event, 'pant')" style="display:flex; gap:8px;">
+          <input type="text" id="newPantInput" class="form-control" placeholder="Add pant cut (e.g. 1.6M, 1.8M)" style="text-transform:uppercase;" required>
+          <button type="submit" class="btn-admin btn-admin-success" style="white-space:nowrap;">+ ADD</button>
+        </form>
+      </div>
+
       <!-- 2. SUIT & BLAZER CUT LENGTHS CARD -->
       <div class="stat-card" style="padding:24px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
@@ -231,35 +251,42 @@
 
     async function loadPresets() {
       const alphaGrid = document.getElementById('alphaSizesGrid');
+      const pantGrid = document.getElementById('pantSizesGrid');
       const numericGrid = document.getElementById('numericSizesGrid');
 
       const { data, error } = await window.fetchAdminSizePresets();
       allPresets = data || [];
 
       const alphaList = allPresets.filter(p => p.type === 'standard' || p.type === 'alpha');
+      const pantList = allPresets.filter(p => p.type === 'pant');
       const numericList = allPresets.filter(p => p.type === 'suit' || p.type === 'numeric');
 
       document.getElementById('alphaCount').textContent = `${alphaList.filter(p => p.is_active).length} Active`;
+      if (document.getElementById('pantCount')) {
+        document.getElementById('pantCount').textContent = `${pantList.filter(p => p.is_active).length} Active`;
+      }
       document.getElementById('numericCount').textContent = `${numericList.filter(p => p.is_active).length} Active`;
 
-      alphaGrid.innerHTML = alphaList.map(p => `
-        <div class="size-chip-box ${p.is_active ? 'in-stock' : 'unselected'}" style="position:relative;" onclick="togglePreset('${p.id}', ${!p.is_active})" title="${p.is_active ? 'Click to disable' : 'Click to enable'}">
+      const renderChipList = (list) => list.map(p => {
+        const isLocalOnly = !p.id || String(p.id).startsWith('local-');
+        return `
+        <div class="size-chip-box ${p.is_active ? 'in-stock' : 'unselected'}" style="position:relative;" onclick="${isLocalOnly ? `window.adminToast('Run SQL migration 19_pant_sizes_and_product_groups.sql to toggle/edit saved Pant presets.', true)` : `togglePreset('${p.id}', ${!p.is_active})`}" title="${isLocalOnly ? 'Default Pant preset (run SQL 19 to save)' : (p.is_active ? 'Click to disable' : 'Click to enable')}">
           ${p.size_label}
-          <button onclick="event.stopPropagation(); deletePreset('${p.id}', '${p.size_label}')" style="position:absolute; top:2px; right:2px; background:rgba(0,0,0,0.5); color:#fff; border:none; border-radius:50%; width:14px; height:14px; font-size:9px; cursor:pointer; line-height:1;" title="Delete size">×</button>
-        </div>
-      `).join('');
+          ${isLocalOnly ? '' : `<button onclick="event.stopPropagation(); deletePreset('${p.id}', '${p.size_label}')" style="position:absolute; top:2px; right:2px; background:rgba(0,0,0,0.5); color:#fff; border:none; border-radius:50%; width:14px; height:14px; font-size:9px; cursor:pointer; line-height:1;" title="Delete size">×</button>`}
+        </div>`;
+      }).join('');
 
-      numericGrid.innerHTML = numericList.map(p => `
-        <div class="size-chip-box ${p.is_active ? 'in-stock' : 'unselected'}" style="position:relative;" onclick="togglePreset('${p.id}', ${!p.is_active})" title="${p.is_active ? 'Click to disable' : 'Click to enable'}">
-          ${p.size_label}
-          <button onclick="event.stopPropagation(); deletePreset('${p.id}', '${p.size_label}')" style="position:absolute; top:2px; right:2px; background:rgba(0,0,0,0.5); color:#fff; border:none; border-radius:50%; width:14px; height:14px; font-size:9px; cursor:pointer; line-height:1;" title="Delete size">×</button>
-        </div>
-      `).join('');
+      alphaGrid.innerHTML = renderChipList(alphaList);
+      if (pantGrid) pantGrid.innerHTML = renderChipList(pantList);
+      numericGrid.innerHTML = renderChipList(numericList);
     }
 
     async function handleAddPreset(e, type) {
       e.preventDefault();
-      const input = document.getElementById(type === 'alpha' ? 'newAlphaInput' : 'newNumericInput');
+      const inputId = (type === 'standard' || type === 'alpha')
+        ? 'newAlphaInput'
+        : (type === 'pant' ? 'newPantInput' : 'newNumericInput');
+      const input = document.getElementById(inputId);
       const label = input.value.trim().toUpperCase();
       if (!label) return;
 
